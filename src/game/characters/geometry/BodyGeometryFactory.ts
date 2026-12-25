@@ -2,96 +2,158 @@ import * as THREE from 'three';
 import { type CharacterDefinition } from '../definitions/CharacterDefinition';
 import { type HumanoidRig } from '../rig/HumanoidSkeletonFactory';
 import { CharacterSkinningSystem } from '../rig/CharacterSkinningSystem';
-
-function makeLimbSegment(
-  start: THREE.Vector3,
-  end: THREE.Vector3,
-  rTop: number,
-  rBottom: number,
-  radialSegments = 14,
-  heightSegments = 4,
-): THREE.BufferGeometry {
-  const dir = new THREE.Vector3().subVectors(end, start);
-  const len = Math.max(dir.length(), 0.01);
-  const geom = new THREE.CylinderGeometry(rTop, rBottom, len, radialSegments, heightSegments);
-  const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-  const quat = new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0),
-    dir.clone().normalize(),
-  );
-  // Note: CylinderGeometry top is +Y, so we orient +Y from end -> start
-  quat.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
-  const mat = new THREE.Matrix4().compose(mid, quat, new THREE.Vector3(1, 1, 1));
-  geom.applyMatrix4(mat);
-  return geom;
-}
-
-function makeJointSphere(pos: THREE.Vector3, radius: number, segs = 12): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(radius, segs, segs);
-  g.translate(pos.x, pos.y, pos.z);
-  return g;
-}
+import { buildLoftedGeometry, buildTaperedTube, type LoftRing } from './LoftedMeshBuilder';
 
 /**
- * Generates smooth, balanced human-proportion body meshes (neck, torso core,
- * arms, hands, fingers, legs) ready for skeletal skinning.
+ * Generates continuous, anatomically lofted skin geometry:
+ * - Smooth neck-to-trapezius-to-collarbone transition
+ * - Continuous sculpted arm (deltoid -> bicep -> elbow -> forearm -> wrist)
+ * - Sculpted palm and 5 curved articulated fingers per hand
+ * - Continuous ankle transition
  */
 export class BodyGeometryFactory {
   static buildSkinGeometry(def: CharacterDefinition, rig: HumanoidRig): THREE.BufferGeometry {
     const p = rig.bindPositions;
     const bulk = def.proportions.muscleBulk;
+    const shW = def.proportions.shoulderWidth;
+    const chestD = def.proportions.chestDepth;
     const parts: THREE.BufferGeometry[] = [];
 
-    // Neck
-    parts.push(makeLimbSegment(p.head, p.chest.clone().add(new THREE.Vector3(0, 0.16, 0)), 0.052, 0.062, 14, 3));
+    // 1. Continuous Neck -> Trapezius -> Upper Chest Collarbone
+    const neckTop = p.head.clone().add(new THREE.Vector3(0, 0.02, 0));
+    const neckMid = p.neck.clone();
+    const chestTop = p.chest.clone().add(new THREE.Vector3(0, 0.145, 0));
+    const chestMid = p.chest.clone().add(new THREE.Vector3(0, 0.08, 0));
 
-    // Upper chest / collarbone bridge (visible at neckline)
-    const chestCollar = new THREE.SphereGeometry(0.115 * def.proportions.shoulderWidth, 16, 12);
-    chestCollar.scale(1.15, 0.58, 0.72 * def.proportions.chestDepth);
-    chestCollar.translate(p.chest.x, p.chest.y + 0.12, p.chest.z);
-    parts.push(chestCollar);
+    const neckTorsoRings: LoftRing[] = [
+      { center: neckTop, rx: 0.052, rz: 0.054 },
+      { center: neckMid, rx: 0.056, rz: 0.056 },
+      { center: neckMid.clone().lerp(chestTop, 0.55), rx: 0.072 * shW, rz: 0.062 },
+      { center: chestTop, rx: 0.122 * shW, rz: 0.082 * chestD },
+      { center: chestMid, rx: 0.148 * shW, rz: 0.098 * chestD },
+    ];
+    parts.push(buildLoftedGeometry(neckTorsoRings, 22));
 
-    // Arms (Left & Right)
+    // 2. Continuous Lofted Arms (Deltoid -> Bicep -> Elbow -> Forearm -> Wrist)
     for (const side of ['left', 'right'] as const) {
+      const sign = side === 'left' ? 1 : -1;
+      const clavicle = p[`${side}Clavicle`];
       const upperArm = p[`${side}UpperArm`];
-      const forearm = p[`${side}Forearm`];
+      const elbow = p[`${side}Forearm`];
       const wrist = p[`${side}Wrist`];
       const hand = p[`${side}Hand`];
       const fingers = p[`${side}Fingers`];
 
-      // Deltoid cap
-      parts.push(makeJointSphere(upperArm, 0.056 * bulk, 12));
-      // Upper arm
-      parts.push(makeLimbSegment(upperArm, forearm, 0.048 * bulk, 0.04 * bulk, 12, 4));
-      // Elbow
-      parts.push(makeJointSphere(forearm, 0.039 * bulk, 10));
-      // Forearm
-      parts.push(makeLimbSegment(forearm, wrist, 0.04 * bulk, 0.029 * bulk, 12, 4));
-      // Wrist
-      parts.push(makeJointSphere(wrist, 0.028, 10));
+      const armRings: LoftRing[] = [
+        // Shoulder root tucked cleanly inside sleeve & torso
+        {
+          center: clavicle.clone().lerp(upperArm, 0.55).add(new THREE.Vector3(0, 0.018, 0)),
+          rx: 0.052 * bulk,
+          rz: 0.055 * bulk,
+        },
+        // Deltoid peak
+        {
+          center: upperArm.clone().add(new THREE.Vector3(sign * 0.008, -0.02, 0)),
+          rx: 0.052 * bulk,
+          rz: 0.054 * bulk,
+        },
+        // Mid bicep (just below short-sleeve hem)
+        {
+          center: upperArm.clone().lerp(elbow, 0.52),
+          rx: 0.044 * bulk,
+          rz: 0.046 * bulk,
+        },
+        // Elbow joint
+        {
+          center: elbow,
+          rx: 0.037 * bulk,
+          rz: 0.038 * bulk,
+        },
+        // Upper forearm (brachioradialis fullness)
+        {
+          center: elbow.clone().lerp(wrist, 0.28).add(new THREE.Vector3(0, 0, 0.004)),
+          rx: 0.04 * bulk,
+          rz: 0.042 * bulk,
+        },
+        // Lower forearm taper
+        {
+          center: elbow.clone().lerp(wrist, 0.72),
+          rx: 0.031 * bulk,
+          rz: 0.03 * bulk,
+        },
+        // Wrist (slightly flattened oval)
+        {
+          center: wrist,
+          rx: 0.027,
+          rz: 0.021,
+        },
+        // Palm base
+        {
+          center: wrist.clone().lerp(hand, 0.65).add(new THREE.Vector3(0, 0, 0.003)),
+          rx: 0.032,
+          rz: 0.016,
+        },
+        // Knuckle ridge
+        {
+          center: hand.clone().add(new THREE.Vector3(0, -0.028, 0.006)),
+          rx: 0.034,
+          rz: 0.013,
+        },
+        // Closed palm tip
+        {
+          center: hand.clone().add(new THREE.Vector3(0, -0.038, 0.007)),
+          rx: 0.008,
+          rz: 0.004,
+        },
+      ];
+      parts.push(buildLoftedGeometry(armRings, 18));
 
-      // Palm
-      const palm = new THREE.BoxGeometry(0.052, 0.072, 0.026, 2, 2, 2);
-      palm.translate(hand.x, hand.y - 0.015, hand.z + 0.004);
-      parts.push(palm);
+      // 5 Sculpted, naturally curved fingers
+      const fingerSpecs = [
+        { xOff: -0.022, len: 0.056, r: 0.0066 },
+        { xOff: -0.007, len: 0.064, r: 0.0068 },
+        { xOff: 0.008, len: 0.06, r: 0.0066 },
+        { xOff: 0.022, len: 0.05, r: 0.0058 },
+      ];
 
-      // 4 main fingers + thumb
-      const sign = side === 'left' ? 1 : -1;
-      for (let f = 0; f < 4; f++) {
-        const fx = fingers.x + (f - 1.5) * 0.013;
-        const fingerStart = new THREE.Vector3(fx, hand.y - 0.045, hand.z + 0.004);
-        const fingerEnd = new THREE.Vector3(fx, fingers.y - 0.038, fingers.z + 0.008);
-        parts.push(makeLimbSegment(fingerStart, fingerEnd, 0.0068, 0.0052, 6, 2));
+      for (const f of fingerSpecs) {
+        const base = new THREE.Vector3(hand.x + f.xOff * sign, hand.y - 0.032, hand.z + 0.006);
+        const mid = new THREE.Vector3(base.x, base.y - f.len * 0.52, base.z + 0.006);
+        const tip = new THREE.Vector3(base.x - sign * 0.004, fingers.y - f.len * 0.45, base.z + 0.015);
+        parts.push(
+          buildTaperedTube(
+            [base, mid, tip],
+            (t) => f.r * (1 - t * 0.35),
+            8,
+            7,
+          ),
+        );
       }
-      const thumbStart = new THREE.Vector3(hand.x - sign * 0.026, hand.y - 0.005, hand.z + 0.014);
-      const thumbEnd = new THREE.Vector3(hand.x - sign * 0.038, hand.y - 0.045, hand.z + 0.028);
-      parts.push(makeLimbSegment(thumbStart, thumbEnd, 0.008, 0.006, 6, 2));
+
+      // Thumb
+      const thumbBase = new THREE.Vector3(hand.x - sign * 0.024, hand.y - 0.004, hand.z + 0.012);
+      const thumbMid = new THREE.Vector3(hand.x - sign * 0.036, hand.y - 0.028, hand.z + 0.024);
+      const thumbTip = new THREE.Vector3(hand.x - sign * 0.034, hand.y - 0.048, hand.z + 0.031);
+      parts.push(
+        buildTaperedTube(
+          [thumbBase, thumbMid, thumbTip],
+          (t) => 0.0082 * (1 - t * 0.32),
+          8,
+          7,
+        ),
+      );
     }
 
-    // Ankles (visible between jogger cuff and shoe)
+    // 3. Continuous Ankles
     for (const side of ['left', 'right'] as const) {
       const ankle = p[`${side}Ankle`];
-      parts.push(makeLimbSegment(ankle.clone().add(new THREE.Vector3(0, 0.05, 0)), ankle, 0.044, 0.038, 12, 2));
+      const foot = p[`${side}Foot`];
+      const ankleRings: LoftRing[] = [
+        { center: ankle.clone().add(new THREE.Vector3(0, 0.06, 0)), rx: 0.044, rz: 0.045 },
+        { center: ankle, rx: 0.038, rz: 0.042 },
+        { center: foot.clone().add(new THREE.Vector3(0, 0.015, -0.01)), rx: 0.04, rz: 0.055 },
+      ];
+      parts.push(buildLoftedGeometry(ankleRings, 14));
     }
 
     return CharacterSkinningSystem.mergeGeometries(parts);

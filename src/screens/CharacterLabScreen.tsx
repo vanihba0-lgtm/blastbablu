@@ -159,7 +159,8 @@ export function CharacterLabScreen() {
                   ['full_body', 'Full Body'],
                   ['front', 'Front'],
                   ['three_quarter', '3/4'],
-                  ['side', 'Side'],
+                  ['left_profile', 'Left Profile'],
+                  ['right_profile', 'Right Profile'],
                   ['back', 'Back'],
                   ['closeup', 'Face Close-Up'],
                 ] as Array<[CameraAnglePreset, string]>

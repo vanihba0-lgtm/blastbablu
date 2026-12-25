@@ -5,7 +5,7 @@ import { CharacterFactory, type CharacterInstance } from '../factory/CharacterFa
 import { type LocomotionClipName } from '../animation/CharacterAnimationController';
 
 export type LightingPreset = 'neutral_studio' | 'island_noon' | 'classroom' | 'sunset';
-export type CameraAnglePreset = 'full_body' | 'front' | 'three_quarter' | 'side' | 'back' | 'closeup';
+export type CameraAnglePreset = 'full_body' | 'front' | 'three_quarter' | 'left_profile' | 'right_profile' | 'back' | 'closeup';
 
 /**
  * Manages the Three.js WebGLRenderer viewport for the internal Character Lab
@@ -254,8 +254,11 @@ export class CharacterPreviewController {
     } else if (angle === 'three_quarter') {
       this.camera.position.set(1.35, 1.35, 2.25);
       this.controls.target.set(0, 0.98, 0);
-    } else if (angle === 'side') {
+    } else if (angle === 'left_profile') {
       this.camera.position.set(2.55, 1.15, 0);
+      this.controls.target.set(0, 0.98, 0);
+    } else if (angle === 'right_profile') {
+      this.camera.position.set(-2.55, 1.15, 0);
       this.controls.target.set(0, 0.98, 0);
     } else if (angle === 'back') {
       this.camera.position.set(0, 1.15, -2.55);
