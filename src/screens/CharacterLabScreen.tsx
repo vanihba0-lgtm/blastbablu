@@ -163,6 +163,9 @@ export function CharacterLabScreen() {
                   ['right_profile', 'Right Profile'],
                   ['back', 'Back'],
                   ['closeup', 'Face Close-Up'],
+                  ['head_side_closeup', 'Head Side'],
+                  ['hands_closeup', 'Hands & Wrists'],
+                  ['shoes_closeup', 'Shoes'],
                 ] as Array<[CameraAnglePreset, string]>
               ).map(([angle, label]) => (
                 <button

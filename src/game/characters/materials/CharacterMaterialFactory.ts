@@ -10,7 +10,8 @@ export interface CharacterMaterialSet {
   bottomFabric: THREE.MeshStandardMaterial;
   shoeBody: THREE.MeshStandardMaterial;
   shoeSole: THREE.MeshStandardMaterial;
-  eyeball: THREE.MeshStandardMaterial;
+  eyeSclera: THREE.MeshStandardMaterial;
+  eyeIris: THREE.MeshStandardMaterial;
   eyelash: THREE.MeshStandardMaterial;
   lip: THREE.MeshStandardMaterial;
   capFabric?: THREE.MeshStandardMaterial;
@@ -21,9 +22,9 @@ export interface CharacterMaterialSet {
 }
 
 /**
- * Generates a 512x512 UV-mapped face texture with natural warm skin tone,
- * subtle cheek/nose warmth, soft under-eye depth, and light trimmed stubble
- * along the jawline, chin, and upper lip.
+ * Generates a 512x512 UV-mapped face skin texture with warm natural medium-brown
+ * base, subtle cheek & nose-bridge warmth, soft lip-corner shading, and ultra-subtle
+ * trimmed jaw/chin stubble (never darkening the lower face).
  */
 function createFaceSkinTexture(baseHex: string): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -36,7 +37,7 @@ function createFaceSkinTexture(baseHex: string): THREE.CanvasTexture | null {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle warm cheek & nose blush
+  // Subtle warm cheek & nose-bridge blush
   const addGlow = (cx: number, cy: number, r: number, color: string) => {
     const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
     grad.addColorStop(0, color);
@@ -45,25 +46,18 @@ function createFaceSkinTexture(baseHex: string): THREE.CanvasTexture | null {
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   };
 
-  addGlow(165, 290, 55, 'rgba(185, 85, 65, 0.16)');
-  addGlow(347, 290, 55, 'rgba(185, 85, 65, 0.16)');
-  addGlow(256, 278, 32, 'rgba(195, 100, 75, 0.14)');
+  // Remember: Canvas y = 0 is top (v=1 forehead), y = 512 is bottom (v=0 chin)
+  addGlow(168, 282, 52, 'rgba(205, 105, 78, 0.14)');
+  addGlow(344, 282, 52, 'rgba(205, 105, 78, 0.14)');
+  addGlow(256, 265, 28, 'rgba(210, 115, 85, 0.12)');
 
-  // Subtle trimmed jawline, chin, and upper-lip stubble
-  ctx.fillStyle = 'rgba(20, 14, 12, 0.22)';
-  for (let i = 0; i < 650; i++) {
-    const t = (i / 650) * Math.PI;
-    const jx = 256 + Math.cos(t) * (95 + (i % 13));
-    const jy = 330 + Math.sin(t) * 95 + (i % 9);
-    ctx.fillRect(jx, jy, 1.8, 1.8);
-  }
-  // Upper-lip mustache stubble
-  for (let x = 218; x <= 294; x += 3) {
-    for (let y = 322; y <= 332; y += 3) {
-      if ((x + y) % 2 === 0) {
-        ctx.fillRect(x, y, 1.6, 1.6);
-      }
-    }
+  // Ultra-subtle trimmed jawline & chin stubble along bottom jaw edge (y = 385..445)
+  ctx.fillStyle = 'rgba(24, 16, 12, 0.14)';
+  for (let i = 0; i < 480; i++) {
+    const t = (i / 480) * Math.PI;
+    const jx = 256 + Math.cos(t) * (92 + (i % 11));
+    const jy = 388 + Math.sin(t) * 56 + (i % 7);
+    ctx.fillRect(jx, jy, 1.4, 1.4);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -72,10 +66,10 @@ function createFaceSkinTexture(baseHex: string): THREE.CanvasTexture | null {
 }
 
 /**
- * Generates a 512x512 anime + semi-realistic eyeball texture with
- * clean warm sclera, dark-brown iris with radial fibers, pupil, and catchlights.
+ * Generates a crisp 512x512 planar-mapped iris texture with dark-brown radial
+ * fibers, outer limbal ring, deep black pupil, and dual anime catchlights.
  */
-function createEyeballTexture(irisHex: string): THREE.CanvasTexture | null {
+function createIrisTexture(irisHex: string): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -83,50 +77,39 @@ function createEyeballTexture(irisHex: string): THREE.CanvasTexture | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Sclera
-  ctx.fillStyle = '#f6f5f2';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Soft upper-lid ambient shadow across top of sclera
-  const lidGrad = ctx.createLinearGradient(0, 140, 0, 230);
-  lidGrad.addColorStop(0, 'rgba(60, 48, 45, 0.28)');
-  lidGrad.addColorStop(1, 'rgba(60, 48, 45, 0)');
-  ctx.fillStyle = lidGrad;
-  ctx.fillRect(0, 140, 512, 95);
-
   const cx = 256;
   const cy = 256;
 
-  // Outer iris limbal ring
-  ctx.fillStyle = '#120b09';
+  // Outer limbal ring
+  ctx.fillStyle = '#140c09';
   ctx.beginPath();
-  ctx.arc(cx, cy, 86, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 250, 0, Math.PI * 2);
   ctx.fill();
 
-  // Rich brown iris
-  const irisGrad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 80);
-  irisGrad.addColorStop(0, '#4d3020');
-  irisGrad.addColorStop(0.65, irisHex);
-  irisGrad.addColorStop(1, '#140c09');
+  // Rich warm dark-brown iris gradient
+  const irisGrad = ctx.createRadialGradient(cx, cy, 55, cx, cy, 236);
+  irisGrad.addColorStop(0, '#5a3825');
+  irisGrad.addColorStop(0.55, irisHex);
+  irisGrad.addColorStop(1, '#180f0b');
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 232, 0, Math.PI * 2);
   ctx.fill();
 
   // Crisp pupil
   ctx.fillStyle = '#090707';
   ctx.beginPath();
-  ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 108, 0, Math.PI * 2);
   ctx.fill();
 
   // Dual anime specular catchlights
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(cx - 24, cy - 26, 15, 0, Math.PI * 2);
+  ctx.arc(cx - 72, cy - 76, 44, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.beginPath();
-  ctx.arc(cx + 24, cy + 24, 7, 0, Math.PI * 2);
+  ctx.arc(cx + 68, cy + 68, 22, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -183,7 +166,7 @@ function createClogTexture(baseHex: string): THREE.CanvasTexture | null {
 
 /**
  * Generates PBR-style materials for skin, face, hair, fabric, shoes,
- * metal, accessories, and detailed eyes.
+ * metal, accessories, and separated sclera + iris eyes.
  */
 export class CharacterMaterialFactory {
   static create(def: CharacterDefinition): CharacterMaterialSet {
@@ -216,7 +199,7 @@ export class CharacterMaterialFactory {
     const hair = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.hairColor),
-        roughness: 0.64,
+        roughness: 0.62,
         metalness: 0.06,
       }),
     );
@@ -224,7 +207,7 @@ export class CharacterMaterialFactory {
     const topFabric = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.clothing.topColor),
-        roughness: 0.85,
+        roughness: 0.86,
         metalness: 0.02,
       }),
     );
@@ -240,7 +223,7 @@ export class CharacterMaterialFactory {
     const bottomFabric = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.clothing.bottomColor),
-        roughness: 0.86,
+        roughness: 0.88,
         metalness: 0.03,
       }),
     );
@@ -265,30 +248,38 @@ export class CharacterMaterialFactory {
       }),
     );
 
-    const eyeTex = createEyeballTexture(def.eyeColor);
-    if (eyeTex) track(eyeTex);
-
-    const eyeball = track(
+    const eyeSclera = track(
       new THREE.MeshStandardMaterial({
-        map: eyeTex ?? null,
-        color: 0xffffff,
-        roughness: 0.14,
+        color: new THREE.Color('#f7f6f4'),
+        roughness: 0.18,
+        metalness: 0.0,
+      }),
+    );
+
+    const irisTex = createIrisTexture(def.eyeColor);
+    if (irisTex) track(irisTex);
+
+    const eyeIris = track(
+      new THREE.MeshStandardMaterial({
+        map: irisTex ?? null,
+        color: irisTex ? 0xffffff : new THREE.Color(def.eyeColor),
+        roughness: 0.12,
         metalness: 0.04,
       }),
     );
 
     const eyelash = track(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#120f0f'),
-        roughness: 0.62,
+        color: new THREE.Color('#141010'),
+        roughness: 0.6,
         metalness: 0.02,
       }),
     );
 
     const lip = track(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(def.skinColor).multiplyScalar(0.76),
-        roughness: 0.48,
+        color: new THREE.Color(def.skinColor).multiplyScalar(0.8),
+        roughness: 0.46,
         metalness: 0.02,
       }),
     );
@@ -349,7 +340,8 @@ export class CharacterMaterialFactory {
       bottomFabric,
       shoeBody,
       shoeSole,
-      eyeball,
+      eyeSclera,
+      eyeIris,
       eyelash,
       lip,
       capFabric,

@@ -28,9 +28,9 @@ export const CHARACTER_DEFINITIONS: Record<string, CharacterDefinition> = {
     tagline: 'I can do this all day.',
     likenessStatus: 'references_ready',
     referenceDir: 'public/assets/characters/arbhit/references/',
-    skinColor: '#985f3e',
+    skinColor: '#a66b46',
     hairColor: '#161518',
-    eyeColor: '#231712',
+    eyeColor: '#2a1a12',
     hairStyle: 'thick_swept',
     proportions: {
       ...BodyTemplateFactory.getBaseProportions('male'),

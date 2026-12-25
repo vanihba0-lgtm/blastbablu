@@ -50,7 +50,8 @@ export class CharacterFactory {
     // 2. Head & facial features (bound to head bone so facial proportions never distort)
     const headGeo = HeadGeometryFactory.build(def, rig);
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.headSkinGeometry, materials.faceSkin, rig, 'head', 'HeadSkin'));
-    addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.eyeballGeometry, materials.eyeball, rig, 'head', 'Eyeballs'));
+    addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.scleraGeometry, materials.eyeSclera, rig, 'head', 'EyeSclera'));
+    addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.irisGeometry, materials.eyeIris, rig, 'head', 'EyeIris'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.eyelashGeometry, materials.eyelash, rig, 'head', 'Eyelashes'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.browGeometry, materials.hair, rig, 'head', 'Eyebrows'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.lipGeometry, materials.lip, rig, 'head', 'Lips'));

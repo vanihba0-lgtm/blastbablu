@@ -14,7 +14,7 @@ export interface LoftRing {
 
 /**
  * Builds a continuous, smooth-normal, UV-mapped BufferGeometry by lofting
- * across a sequence of anatomical cross-section rings.
+ * across a sequence of anatomical cross-section rings, with optional start/end caps.
  */
 export function buildLoftedGeometry(
   rings: LoftRing[],
@@ -24,10 +24,11 @@ export function buildLoftedGeometry(
 ): THREE.BufferGeometry {
   const ringCount = rings.length;
   const cols = radialSegments + 1;
-  const vertCount = ringCount * cols;
+  const baseVertCount = ringCount * cols;
+  const extraVerts = (capStart ? 1 : 0) + (capEnd ? 1 : 0);
 
-  const positions = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
+  const positions = new Float32Array((baseVertCount + extraVerts) * 3);
+  const uvs = new Float32Array((baseVertCount + extraVerts) * 2);
   const indices: number[] = [];
 
   for (let r = 0; r < ringCount; r++) {
@@ -36,7 +37,6 @@ export function buildLoftedGeometry(
 
     for (let s = 0; s <= radialSegments; s++) {
       const u = s / radialSegments;
-      // angle = 0 at +Z (front), PI/2 at +X (left), PI at -Z (back), 3PI/2 at -X (right)
       const angle = u * Math.PI * 2;
       const mult = ring.profile ? ring.profile(angle) : 1.0;
       const dy = ring.yOffset ? ring.yOffset(angle) : 0.0;
@@ -66,17 +66,32 @@ export function buildLoftedGeometry(
     }
   }
 
+  let nextExtra = baseVertCount;
   if (capStart && ringCount > 0) {
-    const centerIdx = positions.length / 3;
-    const extraPos = new Float32Array(positions.length + 3);
-    extraPos.set(positions);
-    extraPos[centerIdx * 3] = rings[0].center.x;
-    extraPos[centerIdx * 3 + 1] = rings[0].center.y;
-    extraPos[centerIdx * 3 + 2] = rings[0].center.z;
-    // Note: for simplicity when caps are needed, we use buildCappedLoft below
+    const cIdx = nextExtra++;
+    positions[cIdx * 3] = rings[0].center.x;
+    positions[cIdx * 3 + 1] = rings[0].center.y;
+    positions[cIdx * 3 + 2] = rings[0].center.z;
+    uvs[cIdx * 2] = 0.5;
+    uvs[cIdx * 2 + 1] = 1;
+    for (let s = 0; s < radialSegments; s++) {
+      indices.push(cIdx, s, s + 1);
+    }
   }
-  void capStart;
-  void capEnd;
+
+  if (capEnd && ringCount > 0) {
+    const cIdx = nextExtra++;
+    const lastRing = rings[ringCount - 1];
+    const rowStart = (ringCount - 1) * cols;
+    positions[cIdx * 3] = lastRing.center.x;
+    positions[cIdx * 3 + 1] = lastRing.center.y;
+    positions[cIdx * 3 + 2] = lastRing.center.z;
+    uvs[cIdx * 2] = 0.5;
+    uvs[cIdx * 2 + 1] = 0;
+    for (let s = 0; s < radialSegments; s++) {
+      indices.push(cIdx, rowStart + s + 1, rowStart + s);
+    }
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -88,7 +103,6 @@ export function buildLoftedGeometry(
 
 /**
  * Builds a smooth swept tube along a 3D CatmullRomCurve3 with variable radius.
- * Ideal for organic hair locks, drawstrings, hood edges, and fingers.
  */
 export function buildTaperedTube(
   points: THREE.Vector3[],

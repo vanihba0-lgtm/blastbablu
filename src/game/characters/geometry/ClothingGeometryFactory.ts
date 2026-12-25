@@ -89,7 +89,7 @@ export class ClothingGeometryFactory {
         rz: 0.108 * chestD,
       },
     ];
-    topParts.push(buildLoftedGeometry(torsoRings, 28));
+    topParts.push(buildLoftedGeometry(torsoRings, 28, false, true));
 
     // Lofted short sleeves blending smoothly from chest/shoulder into upper arm
     for (const side of ['left', 'right'] as const) {
@@ -122,7 +122,7 @@ export class ClothingGeometryFactory {
           profile: (a) => 1 + Math.sin(a * 5) * 0.02,
         },
       ];
-      topParts.push(buildLoftedGeometry(sleeveRings, 18));
+      topParts.push(buildLoftedGeometry(sleeveRings, 18, true, true));
 
       // Sleeve cuff edge
       accentParts.push(
@@ -282,7 +282,7 @@ export class ClothingGeometryFactory {
             rz: 0.045,
           },
         ];
-        bottomParts.push(buildLoftedGeometry(pocketRings, 12));
+        bottomParts.push(buildLoftedGeometry(pocketRings, 12, true, true));
       }
     }
 
@@ -303,7 +303,7 @@ export class ClothingGeometryFactory {
           { center: new THREE.Vector3(foot.x, baseY + 0.026, toes.z + 0.025), rx: 0.05, rz: 0.042 },
           { center: new THREE.Vector3(foot.x, baseY + 0.015, toes.z + 0.058), rx: 0.032, rz: 0.022 },
         ];
-        bodyParts.push(buildLoftedGeometry(clogRings, 18));
+        bodyParts.push(buildLoftedGeometry(clogRings, 18, true, true));
 
         // Heel strap
         const strap = buildTaperedTube(
@@ -340,7 +340,7 @@ export class ClothingGeometryFactory {
         { center: new THREE.Vector3(foot.x, baseY + 0.006, (foot.z + toes.z) * 0.5), rx: 0.054, rz: 0.09 },
         { center: new THREE.Vector3(foot.x, baseY + 0.004, toes.z + 0.04), rx: 0.042, rz: 0.03 },
       ];
-      soleParts.push(buildLoftedGeometry(soleRings, 16));
+      soleParts.push(buildLoftedGeometry(soleRings, 16, true, true));
 
       return {
         body: CharacterSkinningSystem.mergeGeometries(bodyParts),

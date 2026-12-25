@@ -30,14 +30,26 @@ describe('CharacterFactory & Humanoid Rigging', () => {
       expect(sum0).toBeCloseTo(1, 3);
     }
 
-    // Verify fixed Arbhit accessories exist
+    // Verify fixed Arbhit facial & accessory meshes exist
     const meshNames = arbhit.meshes.map((m) => m.name);
+    expect(meshNames).toContain('HeadSkin');
+    expect(meshNames).toContain('EyeSclera');
+    expect(meshNames).toContain('EyeIris');
+    expect(meshNames).toContain('Eyelashes');
+    expect(meshNames).toContain('Eyebrows');
+    expect(meshNames).toContain('Lips');
     expect(meshNames).toContain('CapDome');
     expect(meshNames).toContain('CapBadge26');
     expect(meshNames).toContain('LeftWristBeadedBracelet');
     expect(meshNames).toContain('RightWristSilverKada');
     expect(meshNames).toContain('LeftShoeBody');
     expect(meshNames).toContain('RightShoeBody');
+
+    // Verify wrist accessories are bound to their exact anatomical wrist bones
+    const leftBracelet = arbhit.meshes.find((m) => m.name === 'LeftWristBeadedBracelet')!;
+    const rightKada = arbhit.meshes.find((m) => m.name === 'RightWristSilverKada')!;
+    expect(leftBracelet.geometry.getAttribute('skinIndex').getX(0)).toBe(arbhit.rig.boneIndices.leftWrist);
+    expect(rightKada.geometry.getAttribute('skinIndex').getX(0)).toBe(arbhit.rig.boneIndices.rightWrist);
 
     arbhit.dispose();
   });

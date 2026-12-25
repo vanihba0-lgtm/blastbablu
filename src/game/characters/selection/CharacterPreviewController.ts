@@ -5,7 +5,17 @@ import { CharacterFactory, type CharacterInstance } from '../factory/CharacterFa
 import { type LocomotionClipName } from '../animation/CharacterAnimationController';
 
 export type LightingPreset = 'neutral_studio' | 'island_noon' | 'classroom' | 'sunset';
-export type CameraAnglePreset = 'full_body' | 'front' | 'three_quarter' | 'left_profile' | 'right_profile' | 'back' | 'closeup';
+export type CameraAnglePreset =
+  | 'full_body'
+  | 'front'
+  | 'three_quarter'
+  | 'left_profile'
+  | 'right_profile'
+  | 'back'
+  | 'closeup'
+  | 'head_side_closeup'
+  | 'hands_closeup'
+  | 'shoes_closeup';
 
 /**
  * Manages the Three.js WebGLRenderer viewport for the internal Character Lab
@@ -62,12 +72,12 @@ export class CharacterPreviewController {
     this.controls.maxDistance = 6.0;
     this.controls.maxPolarAngle = Math.PI * 0.52;
 
-    // Studio + Island Lighting
-    this.hemiLight = new THREE.HemisphereLight('#dce9ff', '#3a342c', 0.95);
+    // Studio + Island Lighting (balanced frontal key + soft fill + rim so face is never dark)
+    this.hemiLight = new THREE.HemisphereLight('#f6f8fc', '#555860', 1.25);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight('#fff6e8', 2.1);
-    this.keyLight.position.set(2.5, 4.2, 3.0);
+    this.keyLight = new THREE.DirectionalLight('#fffaf2', 1.85);
+    this.keyLight.position.set(1.6, 3.2, 3.8);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 0.5;
@@ -78,8 +88,8 @@ export class CharacterPreviewController {
     this.keyLight.shadow.camera.bottom = -1;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight('#6cb4ff', 0.85);
-    this.rimLight.position.set(-2.5, 2.4, -2.5);
+    this.rimLight = new THREE.DirectionalLight('#c6d8f5', 0.95);
+    this.rimLight.position.set(-2.4, 2.2, -2.4);
     this.scene.add(this.rimLight);
 
     // Ground platform & subtle grid
@@ -263,10 +273,20 @@ export class CharacterPreviewController {
     } else if (angle === 'back') {
       this.camera.position.set(0, 1.15, -2.55);
       this.controls.target.set(0, 0.98, 0);
+    } else if (angle === 'closeup') {
+      // Complete face close-up (frames full head, cap, ears, and chin cleanly)
+      this.camera.position.set(0.14, 1.64, 0.88);
+      this.controls.target.set(0, 1.6, 0);
+    } else if (angle === 'head_side_closeup') {
+      this.camera.position.set(0.85, 1.64, 0.12);
+      this.controls.target.set(0, 1.6, 0);
+    } else if (angle === 'hands_closeup') {
+      this.camera.position.set(0.35, 0.92, 0.95);
+      this.controls.target.set(0, 0.86, 0);
     } else {
-      // Face & upper-body close-up
-      this.camera.position.set(0.18, 1.58, 0.82);
-      this.controls.target.set(0, 1.52, 0);
+      // Shoes close-up
+      this.camera.position.set(0.38, 0.28, 0.78);
+      this.controls.target.set(0, 0.1, 0.05);
     }
     this.controls.update();
   }
