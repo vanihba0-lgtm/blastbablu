@@ -4,8 +4,8 @@ import { type CharacterDefinition } from '../definitions/CharacterDefinition';
 import { CharacterFactory, type CharacterInstance } from '../factory/CharacterFactory';
 import { type LocomotionClipName } from '../animation/CharacterAnimationController';
 
-export type LightingPreset = 'island_noon' | 'classroom' | 'sunset';
-export type CameraAnglePreset = 'front' | 'three_quarter' | 'side' | 'back' | 'closeup';
+export type LightingPreset = 'neutral_studio' | 'island_noon' | 'classroom' | 'sunset';
+export type CameraAnglePreset = 'full_body' | 'front' | 'three_quarter' | 'side' | 'back' | 'closeup';
 
 /**
  * Manages the Three.js WebGLRenderer viewport for the internal Character Lab
@@ -44,7 +44,7 @@ export class CharacterPreviewController {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#141923');
+    this.scene.background = new THREE.Color('#272b34');
 
     this.camera = new THREE.PerspectiveCamera(
       40,
@@ -205,7 +205,16 @@ export class CharacterPreviewController {
   }
 
   setLightingPreset(preset: LightingPreset): void {
-    if (preset === 'island_noon') {
+    if (preset === 'neutral_studio') {
+      this.scene.background = new THREE.Color('#272b34');
+      this.hemiLight.color.set('#f4f6fa');
+      this.hemiLight.groundColor.set('#444750');
+      this.hemiLight.intensity = 1.05;
+      this.keyLight.color.set('#ffffff');
+      this.keyLight.intensity = 2.0;
+      this.rimLight.color.set('#c6d8f5');
+      this.rimLight.intensity = 0.9;
+    } else if (preset === 'island_noon') {
       this.scene.background = new THREE.Color('#141923');
       this.hemiLight.color.set('#dce9ff');
       this.hemiLight.groundColor.set('#3a342c');
@@ -236,7 +245,10 @@ export class CharacterPreviewController {
   }
 
   setCameraAngle(angle: CameraAnglePreset): void {
-    if (angle === 'front') {
+    if (angle === 'full_body') {
+      this.camera.position.set(0.45, 1.05, 2.85);
+      this.controls.target.set(0, 0.92, 0);
+    } else if (angle === 'front') {
       this.camera.position.set(0, 1.15, 2.55);
       this.controls.target.set(0, 0.98, 0);
     } else if (angle === 'three_quarter') {

@@ -52,6 +52,7 @@ export class CharacterFactory {
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.headSkinGeometry, materials.skin, rig, 'head', 'HeadSkin'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.scleraGeometry, materials.eyeSclera, rig, 'head', 'EyeSclera'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.irisGeometry, materials.eyeIris, rig, 'head', 'EyeIris'));
+    addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.eyelashGeometry, materials.eyelash, rig, 'head', 'Eyelashes'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.browGeometry, materials.hair, rig, 'head', 'Eyebrows'));
     addMesh(CharacterSkinningSystem.createRigidSkinnedMesh(headGeo.lipGeometry, materials.lip, rig, 'head', 'Lips'));
 

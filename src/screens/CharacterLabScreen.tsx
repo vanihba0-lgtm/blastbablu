@@ -20,7 +20,7 @@ export function CharacterLabScreen() {
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [multiInstance, setMultiInstance] = useState(false);
-  const [lighting, setLighting] = useState<LightingPreset>('island_noon');
+  const [lighting, setLighting] = useState<LightingPreset>('neutral_studio');
   const [showRoster, setShowRoster] = useState(false);
 
   const currentDef = CHARACTER_DEFINITIONS[selectedKey];
@@ -156,6 +156,7 @@ export function CharacterLabScreen() {
             <div className="lab-btn-grid">
               {(
                 [
+                  ['full_body', 'Full Body'],
                   ['front', 'Front'],
                   ['three_quarter', '3/4'],
                   ['side', 'Side'],
@@ -180,6 +181,7 @@ export function CharacterLabScreen() {
             <div className="lab-btn-grid">
               {(
                 [
+                  ['neutral_studio', 'Neutral Studio'],
                   ['island_noon', 'Island Noon'],
                   ['classroom', 'Classroom'],
                   ['sunset', 'Sunset'],

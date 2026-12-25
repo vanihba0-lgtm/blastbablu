@@ -11,6 +11,7 @@ export interface CharacterMaterialSet {
   shoeSole: THREE.MeshStandardMaterial;
   eyeSclera: THREE.MeshStandardMaterial;
   eyeIris: THREE.MeshStandardMaterial;
+  eyelash: THREE.MeshStandardMaterial;
   lip: THREE.MeshStandardMaterial;
   capFabric?: THREE.MeshStandardMaterial;
   capBadge?: THREE.MeshStandardMaterial;
@@ -23,24 +24,75 @@ function createCapBadgeTexture(numberText: string, bgHex: string): THREE.CanvasT
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
-  canvas.height = 256;
+  canvas.height = 160;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
   ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 256, 160);
 
-  ctx.strokeStyle = '#e8f0e8';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(128, 128, 102, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#f8faf8';
-  ctx.font = 'bold 112px system-ui, sans-serif';
+  ctx.fillStyle = '#f4f6f2';
+  ctx.font = '900 104px "Arial Black", Impact, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(numberText, 128, 134);
+  ctx.fillText(numberText, 128, 84);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createEyeIrisTexture(irisHex: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = irisHex;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Pupil
+  ctx.fillStyle = '#0c0908';
+  ctx.beginPath();
+  ctx.arc(64, 64, 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anime specular catchlight
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(48, 46, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(78, 78, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createClogTexture(baseHex: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+
+  ctx.fillStyle = '#3c4036';
+  for (let y = 24; y <= 104; y += 26) {
+    for (let x = 24; x <= 104; x += 26) {
+      ctx.beginPath();
+      ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -63,7 +115,7 @@ export class CharacterMaterialFactory {
     const skin = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.skinColor),
-        roughness: 0.62,
+        roughness: 0.58,
         metalness: 0.02,
       }),
     );
@@ -71,15 +123,15 @@ export class CharacterMaterialFactory {
     const hair = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.hairColor),
-        roughness: 0.72,
-        metalness: 0.05,
+        roughness: 0.68,
+        metalness: 0.06,
       }),
     );
 
     const topFabric = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.clothing.topColor),
-        roughness: 0.85,
+        roughness: 0.86,
         metalness: 0.02,
       }),
     );
@@ -95,15 +147,19 @@ export class CharacterMaterialFactory {
     const bottomFabric = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.clothing.bottomColor),
-        roughness: 0.86,
+        roughness: 0.88,
         metalness: 0.03,
       }),
     );
 
+    const clogTex = def.clothing.shoeStyle === 'clog' ? createClogTexture(def.clothing.shoeColor) : null;
+    if (clogTex) track(clogTex);
+
     const shoeBody = track(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(def.clothing.shoeColor),
-        roughness: 0.58,
+        map: clogTex ?? null,
+        color: clogTex ? 0xffffff : new THREE.Color(def.clothing.shoeColor),
+        roughness: 0.52,
         metalness: 0.04,
       }),
     );
@@ -111,7 +167,7 @@ export class CharacterMaterialFactory {
     const shoeSole = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(def.clothing.shoeSoleColor),
-        roughness: 0.88,
+        roughness: 0.86,
         metalness: 0.02,
       }),
     );
@@ -119,23 +175,35 @@ export class CharacterMaterialFactory {
     const eyeSclera = track(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color('#f7f7f5'),
-        roughness: 0.22,
+        roughness: 0.2,
         metalness: 0.0,
       }),
     );
 
+    const irisTex = createEyeIrisTexture(def.eyeColor);
+    if (irisTex) track(irisTex);
+
     const eyeIris = track(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(def.eyeColor),
-        roughness: 0.15,
+        map: irisTex ?? null,
+        color: irisTex ? 0xffffff : new THREE.Color(def.eyeColor),
+        roughness: 0.12,
         metalness: 0.05,
+      }),
+    );
+
+    const eyelash = track(
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#120f0f'),
+        roughness: 0.65,
+        metalness: 0.02,
       }),
     );
 
     const lip = track(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(def.skinColor).multiplyScalar(0.76),
-        roughness: 0.55,
+        color: new THREE.Color(def.skinColor).multiplyScalar(0.74),
+        roughness: 0.52,
         metalness: 0.02,
       }),
     );
@@ -147,7 +215,7 @@ export class CharacterMaterialFactory {
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(def.accessories.cap.color),
           roughness: 0.78,
-          metalness: 0.04,
+          metalness: 0.03,
         }),
       );
       const badgeTex = createCapBadgeTexture(
@@ -159,8 +227,8 @@ export class CharacterMaterialFactory {
         new THREE.MeshStandardMaterial({
           map: badgeTex ?? null,
           color: badgeTex ? 0xffffff : new THREE.Color(def.accessories.cap.color),
-          roughness: 0.65,
-          metalness: 0.05,
+          roughness: 0.76,
+          metalness: 0.03,
         }),
       );
     }
@@ -170,8 +238,8 @@ export class CharacterMaterialFactory {
       beadedBracelet = track(
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(def.accessories.leftWrist.color),
-          roughness: 0.35,
-          metalness: 0.12,
+          roughness: 0.28,
+          metalness: 0.15,
         }),
       );
     }
@@ -181,8 +249,8 @@ export class CharacterMaterialFactory {
       silverMetal = track(
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(def.accessories.rightWrist.color),
-          roughness: 0.2,
-          metalness: 0.92,
+          roughness: 0.18,
+          metalness: 0.94,
         }),
       );
     }
@@ -197,6 +265,7 @@ export class CharacterMaterialFactory {
       shoeSole,
       eyeSclera,
       eyeIris,
+      eyelash,
       lip,
       capFabric,
       capBadge,
