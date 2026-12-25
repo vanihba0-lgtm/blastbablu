@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { type CharacterDefinition } from '../definitions/CharacterDefinition';
+import { CharacterFactory, type CharacterInstance } from '../factory/CharacterFactory';
+import { type LocomotionClipName } from '../animation/CharacterAnimationController';
+
+export type LightingPreset = 'island_noon' | 'classroom' | 'sunset';
+export type CameraAnglePreset = 'front' | 'three_quarter' | 'side' | 'back' | 'closeup';
+
+/**
+ * Manages the Three.js WebGLRenderer viewport for the internal Character Lab
+ * (and future character selection preview).
+ */
+export class CharacterPreviewController {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+
+  private instances: CharacterInstance[] = [];
+  private skeletonHelpers: THREE.SkeletonHelper[] = [];
+  private showSkeleton = false;
+  private wireframe = false;
+  private multiInstance = false;
+  private currentDef: CharacterDefinition | null = null;
+  private currentClip: LocomotionClipName = 'idle';
+  private animationFrameId = 0;
+  private lastTime = performance.now();
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#141923');
+
+    this.camera = new THREE.PerspectiveCamera(
+      40,
+      Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1),
+      0.1,
+      50,
+    );
+    this.camera.position.set(0.65, 1.35, 2.55);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.target.set(0, 0.98, 0);
+    this.controls.minDistance = 0.6;
+    this.controls.maxDistance = 6.0;
+    this.controls.maxPolarAngle = Math.PI * 0.52;
+
+    // Studio + Island Lighting
+    this.hemiLight = new THREE.HemisphereLight('#dce9ff', '#3a342c', 0.95);
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight('#fff6e8', 2.1);
+    this.keyLight.position.set(2.5, 4.2, 3.0);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 0.5;
+    this.keyLight.shadow.camera.far = 14;
+    this.keyLight.shadow.camera.left = -2.5;
+    this.keyLight.shadow.camera.right = 2.5;
+    this.keyLight.shadow.camera.top = 3;
+    this.keyLight.shadow.camera.bottom = -1;
+    this.scene.add(this.keyLight);
+
+    this.rimLight = new THREE.DirectionalLight('#6cb4ff', 0.85);
+    this.rimLight.position.set(-2.5, 2.4, -2.5);
+    this.scene.add(this.rimLight);
+
+    // Ground platform & subtle grid
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(3.2, 48),
+      new THREE.MeshStandardMaterial({ color: '#1e2532', roughness: 0.85, metalness: 0.05 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    const grid = new THREE.GridHelper(6, 16, '#39465c', '#262f3f');
+    grid.position.y = 0.002;
+    this.scene.add(grid);
+
+    window.addEventListener('resize', this.handleResize);
+    this.animate();
+  }
+
+  private handleResize = () => {
+    if (!this.container) return;
+    const w = Math.max(this.container.clientWidth, 1);
+    const h = Math.max(this.container.clientHeight, 1);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  loadCharacter(def: CharacterDefinition): void {
+    this.currentDef = def;
+    this.clearInstances();
+
+    const offsets = this.multiInstance ? [-0.55, 0.55] : [0];
+    offsets.forEach((xOffset, idx) => {
+      const instance = CharacterFactory.create(def);
+      instance.root.position.set(xOffset, 0, 0);
+      this.scene.add(instance.root);
+      this.instances.push(instance);
+
+      const helper = new THREE.SkeletonHelper(instance.root);
+      helper.visible = this.showSkeleton;
+      this.scene.add(helper);
+      this.skeletonHelpers.push(helper);
+
+      // In multi-instance mode, offset the second instance's clip or phase
+      if (this.multiInstance && idx === 1) {
+        instance.animation.play(this.currentClip === 'idle' ? 'walk' : 'idle', 0.05);
+      } else {
+        instance.animation.play(this.currentClip, 0.05);
+      }
+    });
+
+    this.applyWireframe();
+  }
+
+  private clearInstances(): void {
+    for (const helper of this.skeletonHelpers) {
+      this.scene.remove(helper);
+      helper.dispose();
+    }
+    this.skeletonHelpers = [];
+
+    for (const inst of this.instances) {
+      this.scene.remove(inst.root);
+      inst.dispose();
+    }
+    this.instances = [];
+  }
+
+  setAnimation(clip: LocomotionClipName): void {
+    this.currentClip = clip;
+    this.instances.forEach((inst, idx) => {
+      if (this.multiInstance && idx === 1) {
+        inst.animation.play(clip === 'idle' ? 'walk' : 'idle');
+      } else {
+        inst.animation.play(clip);
+      }
+    });
+  }
+
+  setPaused(paused: boolean): void {
+    for (const inst of this.instances) {
+      inst.animation.setPaused(paused);
+    }
+  }
+
+  setSpeed(speed: number): void {
+    for (const inst of this.instances) {
+      inst.animation.setSpeed(speed);
+    }
+  }
+
+  setShowSkeleton(show: boolean): void {
+    this.showSkeleton = show;
+    for (const helper of this.skeletonHelpers) {
+      helper.visible = show;
+    }
+  }
+
+  setWireframe(wireframe: boolean): void {
+    this.wireframe = wireframe;
+    this.applyWireframe();
+  }
+
+  private applyWireframe(): void {
+    for (const inst of this.instances) {
+      for (const mesh of inst.meshes) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if ('wireframe' in m) {
+            (m as THREE.MeshStandardMaterial).wireframe = this.wireframe;
+          }
+        }
+      }
+    }
+  }
+
+  setMultiInstance(enabled: boolean): void {
+    this.multiInstance = enabled;
+    if (this.currentDef) {
+      this.loadCharacter(this.currentDef);
+    }
+  }
+
+  setLightingPreset(preset: LightingPreset): void {
+    if (preset === 'island_noon') {
+      this.scene.background = new THREE.Color('#141923');
+      this.hemiLight.color.set('#dce9ff');
+      this.hemiLight.groundColor.set('#3a342c');
+      this.hemiLight.intensity = 0.95;
+      this.keyLight.color.set('#fff6e8');
+      this.keyLight.intensity = 2.1;
+      this.rimLight.color.set('#6cb4ff');
+      this.rimLight.intensity = 0.85;
+    } else if (preset === 'classroom') {
+      this.scene.background = new THREE.Color('#1d2026');
+      this.hemiLight.color.set('#f2f4f8');
+      this.hemiLight.groundColor.set('#4c453e');
+      this.hemiLight.intensity = 1.1;
+      this.keyLight.color.set('#fffdf5');
+      this.keyLight.intensity = 1.6;
+      this.rimLight.color.set('#a8c4e0');
+      this.rimLight.intensity = 0.45;
+    } else {
+      this.scene.background = new THREE.Color('#211720');
+      this.hemiLight.color.set('#ffb88c');
+      this.hemiLight.groundColor.set('#2c2233');
+      this.hemiLight.intensity = 0.85;
+      this.keyLight.color.set('#ff9955');
+      this.keyLight.intensity = 2.25;
+      this.rimLight.color.set('#8075ff');
+      this.rimLight.intensity = 1.0;
+    }
+  }
+
+  setCameraAngle(angle: CameraAnglePreset): void {
+    if (angle === 'front') {
+      this.camera.position.set(0, 1.15, 2.55);
+      this.controls.target.set(0, 0.98, 0);
+    } else if (angle === 'three_quarter') {
+      this.camera.position.set(1.35, 1.35, 2.25);
+      this.controls.target.set(0, 0.98, 0);
+    } else if (angle === 'side') {
+      this.camera.position.set(2.55, 1.15, 0);
+      this.controls.target.set(0, 0.98, 0);
+    } else if (angle === 'back') {
+      this.camera.position.set(0, 1.15, -2.55);
+      this.controls.target.set(0, 0.98, 0);
+    } else {
+      // Face & upper-body close-up
+      this.camera.position.set(0.18, 1.58, 0.82);
+      this.controls.target.set(0, 1.52, 0);
+    }
+    this.controls.update();
+  }
+
+  private animate = () => {
+    this.animationFrameId = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.lastTime = now;
+
+    for (const inst of this.instances) {
+      inst.animation.update(dt);
+    }
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  dispose(): void {
+    cancelAnimationFrame(this.animationFrameId);
+    window.removeEventListener('resize', this.handleResize);
+    this.clearInstances();
+    this.controls.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "BLAST BABLU!",
+  "short_name": "BLAST BABLU!",
+  "description": "Offline local-network multiplayer 3D action game on Battleworld.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0e121a",
+  "theme_color": "#141a24",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
