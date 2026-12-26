@@ -1,0 +1,11 @@
+ARBHIT_ROOT: type=EMPTY loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_CHARACTER'] verts=0 bb=[]+[]
+ARBHIT_HEAD: type=MESH loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_CHARACTER'] verts=3010 bb=[(-0.084, -0.121, 1.534), (-0.084, -0.121, 1.768)]+[(0.084, 0.106, 1.768), (0.084, 0.106, 1.534)]
+ARBHIT_UPPER_CLOTHING_TORSO: type=MESH loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_CHARACTER'] verts=225 bb=[(-0.178, -0.122, 0.925), (-0.178, -0.122, 1.455)]+[(0.178, 0.114, 1.455), (0.178, 0.114, 0.925)]
+ARBHIT_LEG_L: type=MESH loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_CHARACTER'] verts=200 bb=[(0.003, -0.1, 0.098), (0.003, -0.1, 0.865)]+[(0.193, 0.1, 0.865), (0.193, 0.1, 0.098)]
+ARBHIT_CLOG_L: type=MESH loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_CHARACTER'] verts=92 bb=[(0.052, -0.178, 0.032), (0.052, -0.178, 0.058)]+[(0.158, 0.064, 0.058), (0.158, 0.064, 0.032)]
+STUDIO_FLOOR: type=MESH loc=(0.0, 0.0, 0.0) hide_r=False hide_v=False cols=['ARBHIT_STUDIO'] verts=48 bb=[(-3.0, -3.0, 0.0), (-3.0, -3.0, 0.0)]+[(3.0, 3.0, 0.0), (3.0, 3.0, 0.0)]
+ARBHIT_INSPECT_CAM: type=CAMERA loc=(0.38, -0.55, 1.78) hide_r=False hide_v=False cols=['ARBHIT_CAMERAS'] verts=0 bb=[]+[]
+VIEW_LAYER_COLS: [('Collection', False, False), ('ARBHIT_STUDIO', False, False), ('ARBHIT_CAMERAS', False, False)]
+SCENE_ENGINE: BLENDER_EEVEE
+CAM_LOC: (0.0, -5.8, 0.58)
+CAM_ROT_DEG: (90.0, 0.0, 0.0)
