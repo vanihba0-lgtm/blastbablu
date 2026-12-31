@@ -49,9 +49,13 @@ function getDefaultSignalingUrl(): string {
     return String(import.meta.env.VITE_SIGNALING_URL);
   }
   if (typeof window !== 'undefined' && window.location) {
+    const isLocalhost =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (isLocalhost) {
+      return `ws://${window.location.hostname}:8787`;
+    }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.hostname || 'localhost';
-    return `${proto}//${host}:8787`;
+    return `${proto}//${window.location.host}/api/ws`;
   }
   return 'ws://localhost:8787';
 }
@@ -97,6 +101,10 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
   private lastDisconnectReason: string | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private manualDisconnect = false;
+  private lastProfile: Omit<PlayerRegistration, 'connected'> | null = null;
   private pendingQuickMatchResolve: ((res: { roomId: string; isHost: boolean }) => void) | null = null;
   private pendingCreateResolve: ((res: { roomId: string }) => void) | null = null;
 
@@ -207,6 +215,8 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
       return;
     }
 
+    this.manualDisconnect = false;
+    this.lastProfile = profile;
     this.serverStatus = 'connecting';
     this.setState('searching', 'Connecting to online matchmaking service...');
     this.localPlayerId = profile.playerId;
@@ -231,6 +241,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
       }, 6000);
 
       ws.onopen = () => {
+        this.reconnectAttempts = 0;
         ws.send(
           JSON.stringify({
             type: 'REGISTER',
@@ -239,6 +250,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
             characterId: profile.characterId,
             inputMode: profile.inputMode,
             platform: 'browser',
+            resumeRoomId: this.currentRoomId ?? undefined,
           }),
         );
       };
@@ -264,7 +276,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
             for (const h of this.roomsHandlers) h(msg.rooms);
           }
           this.startPing();
-          this.setState('disconnected', null);
+          this.setState(this.peers.size > 0 ? 'connected' : 'disconnected', null);
           resolve();
           return;
         }
@@ -290,9 +302,35 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
           clearTimeout(timeout);
           this.setState('connection_failed', 'Online matchmaking server connection closed.');
           reject(new Error('Online matchmaking server closed the connection.'));
+          return;
+        }
+        // Safe auto-reconnect for Vercel Hobby's 300s (5-min) WebSocket limit.
+        // Keep active WebRTC P2P DataChannels open during signalling rotation!
+        if (!this.manualDisconnect && this.lastProfile) {
+          this.scheduleReconnect();
         }
       };
     });
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer || this.manualDisconnect || !this.lastProfile) return;
+    if (this.reconnectAttempts >= 6) {
+      this.setState('connection_failed', 'Lost connection to online matchmaking server.');
+      return;
+    }
+    this.reconnectAttempts += 1;
+    const baseDelay = Math.min(1000 * 2 ** (this.reconnectAttempts - 1), 10_000);
+    const jitter = Math.floor(Math.random() * 400);
+    this.setState('reconnecting', 'Refreshing signalling connection…');
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.manualDisconnect && this.lastProfile) {
+        void this.connect(this.lastProfile).catch(() => {
+          this.scheduleReconnect();
+        });
+      }
+    }, baseDelay + jitter);
   }
 
   private startPing(): void {
@@ -673,6 +711,12 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
   }
 
   async disconnectAll(reason = 'Disconnected by user.'): Promise<void> {
+    this.manualDisconnect = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempts = 0;
     this.stopPing();
     this.lastDisconnectReason = reason;
     if (this.ws && this.ws.readyState === WebSocket.OPEN && this.currentRoomId) {

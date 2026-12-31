@@ -1,69 +1,42 @@
-# Deployment Guide — BLAST BABLU! Multiplayer
+# Deployment Guide — BLAST BABLU! Multiplayer (Vercel Hobby + Local Dev)
 
-## 1. Online Signalling & Matchmaking Server
-The signalling server is zero-dependency Node.js (`server/signalingServer.mjs`):
+## 1. Architecture Overview
+- **Local Development:** Standalone Node.js RFC 6455 WebSocket server (`server/signalingServer.mjs`) via `npm run signal-server` on `ws://localhost:8787`.
+- **Vercel Hobby Production:** Fluid Compute WebSocket endpoint (`api/ws.mjs`), health endpoint (`api/health.mjs`), and ICE config endpoint (`api/ice-config.mjs`) backed by **Upstash Redis REST** (`server/stateStore.mjs`) so room state, matchmaking, rate limits, and cross-instance WebRTC signal inboxes never rely on process-local memory.
+- **Offline LAN:** Completely independent of Vercel (native Android Capacitor / Windows Tauri 2 UDP broadcast on port `47777` + TCP framing on port `47778`).
 
-```bash
-npm run signal-server
-```
+## 2. Vercel Hobby Five-Minute Lifetime & Reconnection
+- On Vercel Hobby with Fluid Compute, WebSocket functions have a **300-second (5-minute) maximum duration** (cannot be raised on Hobby).
+- When a socket reaches 300s, Vercel closes the WebSocket and the next connection may land on a **different** function instance.
+- `WebRTCOnlineTransport.ts` handles this safely by:
+  1. Reconnecting automatically with exponential backoff + jitter (up to 6 retries).
+  2. Sending `resumeRoomId` inside `REGISTER` so Redis restores the player's room membership seamlessly.
+  3. Keeping already-established **peer-to-peer WebRTC DataChannels open** during the brief signalling rotation.
+  4. Draining any queued cross-instance signalling messages from `bb:inbox:<playerId>`.
 
-### Required Environment Variables (`.env.example`)
-Never commit a real `.env` file or hardcode credentials.
+## 3. Vercel Hobby Deployment Steps
+1. Import `https://github.com/vanihba0-lgtm/blastbablu.git` (`main` branch) into Vercel.
+2. Confirm **Fluid Compute** is enabled (default for new projects; also set `"fluid": true` in `vercel.json`).
+3. Add **Upstash Redis** from Vercel Marketplace (free tier available):
+   - Dashboard → Storage / Marketplace → **Upstash Redis** → Connect to the project.
+   - This automatically sets `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+4. Add environment variables (Project Settings → Environment Variables):
+   - `VITE_SIGNALING_URL` = `wss://<your-project>.vercel.app/api/ws` (optional — production builds also auto-default to `wss://<current-host>/api/ws`).
+   - `STUN_URLS` = `stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302`
+   - `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` (optional, server-side only — required for reliable mobile carrier NAT traversal).
+   - `ALLOWED_ORIGINS` = `https://<your-project>.vercel.app`
+5. Deploy and verify endpoints:
+   - `GET https://<your-project>.vercel.app/api/health` → expect `200` with `distributedStateConfigured: true` and `store: "upstash-redis-rest"`.
+   - `GET https://<your-project>.vercel.app/api/ice-config` → expect validated STUN/TURN entries.
 
-| Variable | Purpose | Example |
+## 4. Remaining Infrastructure Costs (Honest Summary)
+| Component | Cost / Tier | Notes |
 |---|---|---|
-| `VITE_SIGNALING_URL` | Frontend WebSocket URL (build-time) | `wss://signal.yourdomain.example` |
-| `PORT` | Signalling server listening port | `8787` |
-| `STUN_URLS` | Comma-separated STUN URLs | `stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302` |
-| `TURN_URL` | Optional TURN relay URL for strict NATs | `turn:turn.yourdomain.example:3478` |
-| `TURN_USERNAME` | Optional TURN username (server-side only) | `<your-turn-user>` |
-| `TURN_CREDENTIAL` | Optional TURN credential (server-side only) | `<your-turn-password>` |
-| `ALLOWED_ORIGINS` | Allowed browser origins | `https://your-app.vercel.app` |
+| Vercel Hobby (Frontend + Fluid Compute WebSockets) | **\$0 / month** | Hobby plan limits apply (300s max WS duration, single region, non-commercial limits). |
+| Upstash Redis (via Vercel Marketplace) | **\$0 free tier** | Sufficient for small friend-group lobbies/signalling; higher command volume bills per usage. |
+| TURN Relay (for strict mobile NATs) | **Optional paid / free-tier external** | Not provided by Vercel. Required when direct STUN/P2P fails across carrier NATs. |
+| Android/Windows Native Builds | **\$0 (local toolchains)** | Needs JDK + Android SDK for APK; Rust + Cargo + VS Build Tools for Windows EXE. |
 
-### Hosting Requirements
-- Deploy `server/signalingServer.mjs` on a Node.js host with **WebSocket + TLS (`wss://`)** support (e.g., Render, Fly.io, Railway, or a VPS with Nginx/Caddy).
-- Verify health endpoint: `GET /health` returns `{ ok: true, connectedClients, activeRooms, hasTurn }`.
-- Verify ICE config endpoint: `GET /ice-config` returns the active STUN/TURN configuration (server-side validated).
-- **TURN Relay:** For reliable Android ↔ Android and mobile-data connectivity across symmetric NATs, configure a reachable TURN service (e.g. coturn or a managed TURN provider).
-
-## 2. Frontend Build (Vercel / Static Host)
-Set `VITE_SIGNALING_URL=wss://<your-signaling-host>` in your hosting environment variables, then run:
-
-```bash
-npm run build
-```
-
-## 3. Native Android APK (Requires JDK + Android SDK)
-1. Install JDK 17+, Android SDK, and `gradle`.
-2. Initialize/sync Capacitor Android project:
-   ```bash
-   npx cap add android
-   npx cap sync android
-   ```
-3. Copy `android-plugin/BlastBabluLanPlugin.kt` into `android/app/src/main/java/com/blastbablu/game/lan/`.
-4. Register `registerPlugin(BlastBabluLanPlugin::class.java)` in `MainActivity`.
-5. Add minimal permissions to `AndroidManifest.xml`:
-   - `android.permission.INTERNET`
-   - `android.permission.ACCESS_NETWORK_STATE`
-   - `android.permission.ACCESS_WIFI_STATE`
-   - `android.permission.CHANGE_WIFI_MULTICAST_STATE`
-6. Build APK via `./gradlew assembleDebug` (or signed release build).
-
-## 4. Native Windows Installer (Requires Rust + Cargo)
-1. Install Rust (`rustup`), Cargo, and Microsoft Visual Studio C++ Build Tools.
-2. Add `src-tauri/Cargo.toml` for Tauri 2 (using `serde`, `serde_json`, `tauri`).
-3. `src-tauri/src/main.rs` and `src-tauri/src/lan_transport.rs` register the native UDP discovery + TCP transport commands.
-4. Ensure Windows Firewall allows inbound **UDP 47777** and **TCP 47778** on Private networks.
-5. Run `npx tauri build`.
-
-## 5. Verification Checklist
-- [x] Zero-code lobby UI (no room codes, IPs, SDPs, or QR codes).
-- [x] Protocol v2 + unified `TransportManager`.
-- [x] Localhost Node WebSocket signalling & matchmaking integration tests.
-- [x] Match capacity (2–10), duplicate-join guard, rate limiting, cancel matchmaking, countdown.
-- [ ] Deploy `server/signalingServer.mjs` publicly behind `wss://`.
-- [ ] Configure production TURN relay credentials.
-- [ ] Compile Android APK (needs JDK + Android SDK).
-- [ ] Compile Windows Tauri 2 installer (needs Rust + Cargo).
-- [ ] Physical-device hotspot tests (Android↔Android, Android↔Windows, Windows↔Windows).
-- [ ] Physical-device internet tests across different carrier/Wi-Fi networks.
+## 5. Native Builds (Unchanged / Independent of Vercel)
+- **Android APK:** Copy `android-plugin/BlastBabluLanPlugin.kt`, register in `MainActivity`, add minimal network/multicast permissions, run `./gradlew assembleDebug`.
+- **Windows EXE:** Add `src-tauri/Cargo.toml`, allow UDP `47777` & TCP `47778` in Windows Firewall, run `npx tauri build`.
