@@ -4,13 +4,18 @@ import {
   type LobbyFlowState,
   type MultiplayerSessionManager,
 } from '../game/multiplayer/MultiplayerSessionManager';
-import { type RoomStateSnapshot } from '../game/multiplayer/MultiplayerTypes';
+import {
+  type NetworkTransportMode,
+  type RoomStateSnapshot,
+  type RoomSummary,
+} from '../game/multiplayer/MultiplayerTypes';
 import { detectCurrentPlatform } from '../game/platform/PlatformDetector';
 import './MultiplayerLobbyScreen.css';
 
 export interface MultiplayerLobbyScreenProps {
   session: MultiplayerSessionManager;
   room: RoomStateSnapshot | null;
+  discoveredRooms: RoomSummary[];
   flowState: LobbyFlowState;
   errorMessage: string | null;
   onEnterMatch: () => void;
@@ -18,11 +23,33 @@ export interface MultiplayerLobbyScreenProps {
   onOpenCharacterLab: () => void;
 }
 
-type LobbyView = 'main' | 'offline_menu' | 'host' | 'join';
+type LobbyView = 'main' | 'mode_browser';
 
+const FLOW_LABELS: Record<LobbyFlowState, string> = {
+  idle: 'Ready',
+  searching: 'Searching…',
+  room_found: 'Room found',
+  connecting: 'Connecting…',
+  connected_lobby: 'Connected',
+  synchronising: 'Synchronising…',
+  reconnecting: 'Reconnecting…',
+  match_starting: 'Match starting…',
+  in_match: 'In match',
+  match_ended: 'Match ended',
+  host_disconnected: 'Host disconnected',
+  room_full: 'Room full',
+  connection_failed: 'Connection failed',
+  error: 'Error',
+};
+
+/**
+ * Zero-manual-code multiplayer lobby.
+ * No room codes, no connection codes, no IP entry, no SDP copy-paste, no QR codes.
+ */
 export function MultiplayerLobbyScreen({
   session,
   room,
+  discoveredRooms,
   flowState,
   errorMessage,
   onEnterMatch,
@@ -30,109 +57,66 @@ export function MultiplayerLobbyScreen({
   onOpenCharacterLab,
 }: MultiplayerLobbyScreenProps) {
   const [view, setView] = useState<LobbyView>('main');
+  const [activeMode, setActiveMode] = useState<NetworkTransportMode>('online');
   const [nickname, setNickname] = useState('Arbhit');
   const [selectedChar, setSelectedChar] = useState('PLAYER_001');
-  const [pendingPeerId, setPendingPeerId] = useState<string | null>(null);
-  const [offerToken, setOfferToken] = useState('');
-  const [answerInput, setAnswerInput] = useState('');
-  const [generatedAnswer, setGeneratedAnswer] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const inputMode = detectCurrentPlatform().primaryInputMode;
+  const diag = session.getDiagnostics();
+  const isLanNativeAvailable = session.lanTransport.isAvailable();
 
-  const copyText = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatusMsg(`${label} copied to clipboard.`);
-    } catch {
-      setStatusMsg(`Select and copy the ${label} manually.`);
-    }
-  };
-
-  const handleHostCreate = () => {
-    session.createHostRoom(nickname, selectedChar, inputMode);
-    setView('host');
-    setStatusMsg('Offline host room created. Generate a pairing offer for each joining device.');
-  };
-
-  const handleGenerateOffer = async () => {
+  const openMode = async (mode: NetworkTransportMode) => {
+    setActiveMode(mode);
+    setView('mode_browser');
     setBusy(true);
-    setStatusMsg('Gathering local ICE candidates (no internet required)...');
-    try {
-      const res = await session.createInviteOffer();
-      setPendingPeerId(res.pendingPeerId);
-      setOfferToken(res.offerToken);
-      setAnswerInput('');
-      setStatusMsg('Offer ready. Share this BB1:O: token with the joining device.');
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Failed to create offer.');
-    } finally {
-      setBusy(false);
-    }
+    await session.selectMode(mode, nickname, selectedChar, inputMode);
+    setBusy(false);
   };
 
-  const handleAcceptAnswer = async () => {
-    if (!pendingPeerId || !answerInput.trim()) return;
+  const handleRefresh = async () => {
     setBusy(true);
-    setStatusMsg('Connecting directly to peer via WebRTC DataChannel...');
-    try {
-      await session.acceptClientAnswer(pendingPeerId, answerInput.trim());
-      setStatusMsg('Answer accepted. Waiting for DataChannel to open...');
-      setOfferToken('');
-      setAnswerInput('');
-      setPendingPeerId(null);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Invalid answer token.');
-    } finally {
-      setBusy(false);
-    }
+    await session.refreshRooms();
+    setBusy(false);
   };
 
-  const handleClientCreateAnswer = async () => {
-    if (!offerToken.trim()) return;
+  const handleCreateRoom = async () => {
     setBusy(true);
-    setStatusMsg('Reading host offer and generating offline answer...');
-    try {
-      const res = await session.joinWithHostOffer(
-        offerToken.trim(),
-        nickname,
-        selectedChar,
-        inputMode,
-      );
-      setGeneratedAnswer(res.answerToken);
-      setStatusMsg(`Answer ready for room ${res.roomCode}. Send this BB1:A: token back to the host.`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Failed to parse host offer.');
-    } finally {
-      setBusy(false);
-    }
+    await session.createRoom(nickname, selectedChar, inputMode);
+    setBusy(false);
+  };
+
+  const handleQuickMatch = async () => {
+    setBusy(true);
+    await session.quickMatch(nickname, selectedChar, inputMode);
+    setBusy(false);
+  };
+
+  const handleJoinRoom = async (target: RoomSummary) => {
+    setBusy(true);
+    await session.joinDiscoveredRoom(target, nickname, selectedChar, inputMode);
+    setBusy(false);
   };
 
   const handleStartMatch = () => {
     const res = session.startMatch();
-    if (!res.started) {
-      setStatusMsg(res.reason ?? 'Unable to start match.');
-    } else {
+    if (res.started) {
       onEnterMatch();
     }
   };
 
   const handleLeave = async () => {
     await session.leave();
-    setOfferToken('');
-    setAnswerInput('');
-    setGeneratedAnswer('');
-    setPendingPeerId(null);
-    setStatusMsg(null);
-    setView('offline_menu');
+    await session.refreshRooms();
   };
+
+  const connectedCount = room?.players.filter((p) => p.connected).length ?? 0;
 
   return (
     <div className="lobby-shell">
       <div className="lobby-card">
         <div className="lobby-brand">
-          <span className="lobby-kicker">BATTLEWORLD · OFFLINE-FIRST</span>
+          <span className="lobby-kicker">BATTLEWORLD · ZERO-CODE MULTIPLAYER</span>
           <h1>BLAST BABLU!</h1>
         </div>
 
@@ -162,8 +146,19 @@ export function MultiplayerLobbyScreen({
             </label>
 
             <div className="lobby-actions">
-              <button type="button" className="lobby-btn primary" onClick={() => setView('offline_menu')}>
-                PLAY MULTIPLAYER
+              <button
+                type="button"
+                className="lobby-btn primary"
+                onClick={() => openMode('online')}
+              >
+                ONLINE MULTIPLAYER
+              </button>
+              <button
+                type="button"
+                className="lobby-btn"
+                onClick={() => openMode('offline_local')}
+              >
+                OFFLINE LAN / HOTSPOT
               </button>
               <button type="button" className="lobby-btn" onClick={onSoloTest}>
                 SOLO INPUT TEST (ARENA)
@@ -175,30 +170,93 @@ export function MultiplayerLobbyScreen({
           </div>
         )}
 
-        {view === 'offline_menu' && (
+        {view === 'mode_browser' && !room && (
           <div className="lobby-section">
             <div className="lobby-badge-row">
-              <span className="badge ok">OFFLINE LOCAL · READY (WebRTC)</span>
-              <span className="badge dim">ONLINE · COMING SOON</span>
+              <span className="badge ok">
+                {activeMode === 'online' ? 'ONLINE MATCHMAKING' : 'OFFLINE LAN DISCOVERY'}
+              </span>
+              <span className={`badge ${flowState === 'connection_failed' ? 'err' : 'dim'}`}>
+                {FLOW_LABELS[flowState]}
+              </span>
             </div>
-            <p className="lobby-note">
-              Turn on one phone&apos;s Wi-Fi hotspot, connect friends to it (no mobile data needed),
-              then Host or Join using offline pairing tokens.
-            </p>
+
+            {activeMode === 'offline_local' && !isLanNativeAvailable && (
+              <p className="lobby-note">
+                Automatic local Wi-Fi / hotspot discovery requires the installed Android APK or
+                Windows desktop app (native UDP/TCP sockets). This browser cannot scan local
+                networks without a backend server.
+              </p>
+            )}
+
+            {activeMode === 'online' && (
+              <p className="lobby-note">
+                Server: <strong>{session.onlineTransport.getSignalingUrl()}</strong>{' '}
+                ({diag.transport.serverStatus ?? 'offline'}). Rooms are discovered automatically—no
+                codes or IPs required.
+              </p>
+            )}
+
             <div className="lobby-actions">
-              <button type="button" className="lobby-btn primary" onClick={handleHostCreate}>
-                HOST OFFLINE MATCH
+              <button
+                type="button"
+                className="lobby-btn primary"
+                disabled={busy || (activeMode === 'offline_local' && !isLanNativeAvailable)}
+                onClick={handleQuickMatch}
+              >
+                {activeMode === 'online' ? 'QUICK MATCH (AUTO)' : 'AUTO JOIN OR CREATE ROOM'}
               </button>
               <button
                 type="button"
                 className="lobby-btn"
-                onClick={() => {
-                  setStatusMsg(null);
-                  setView('join');
-                }}
+                disabled={busy || (activeMode === 'offline_local' && !isLanNativeAvailable)}
+                onClick={handleCreateRoom}
               >
-                JOIN OFFLINE MATCH
+                CREATE ROOM
               </button>
+              <button
+                type="button"
+                className="lobby-btn ghost"
+                disabled={busy}
+                onClick={handleRefresh}
+              >
+                REFRESH ROOMS
+              </button>
+            </div>
+
+            <div className="lobby-player-list">
+              {discoveredRooms.length === 0 ? (
+                <div className="lobby-player-row off">
+                  <span>
+                    {flowState === 'searching'
+                      ? 'Searching for nearby / open matches…'
+                      : 'No open rooms found yet. Create one to host!'}
+                  </span>
+                </div>
+              ) : (
+                discoveredRooms.map((r) => (
+                  <div key={r.roomId} className="lobby-player-row">
+                    <span>
+                      <strong>{r.hostNickname}&apos;s Match</strong>{' '}
+                      <em className="tag">{r.platform.toUpperCase()}</em>
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>{r.playerCount}/{r.maxPlayers}</span>
+                      <button
+                        type="button"
+                        className="lobby-btn small primary"
+                        disabled={busy}
+                        onClick={() => handleJoinRoom(r)}
+                      >
+                        Join
+                      </button>
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="lobby-actions">
               <button type="button" className="lobby-btn ghost" onClick={() => setView('main')}>
                 BACK
               </button>
@@ -206,151 +264,75 @@ export function MultiplayerLobbyScreen({
           </div>
         )}
 
-        {view === 'host' && room && (
+        {view === 'mode_browser' && room && (
           <div className="lobby-section">
             <div className="lobby-room-bar">
-              <span>ROOM <strong>{room.roomCode}</strong></span>
-              <span className="badge ok">HOST</span>
-              <span>{room.players.filter((p) => p.connected).length} / {room.maxPlayers}</span>
+              <span>
+                <strong>
+                  {room.transportMode === 'online' ? 'ONLINE LOBBY' : 'LAN LOBBY'}
+                </strong>
+              </span>
+              <span className="badge ok">
+                {session.getRole() === 'host' ? 'HOST' : 'PLAYER'}
+              </span>
+              <span>
+                {connectedCount} / {room.maxPlayers}
+              </span>
             </div>
 
             <div className="lobby-player-list">
-              {room.players.map((p) => (
-                <div key={p.playerId} className={`lobby-player-row ${p.connected ? '' : 'off'}`}>
-                  <span>
-                    <strong>{p.nickname}</strong>{' '}
-                    {p.playerId === room.hostPlayerId && <em className="tag">HOST</em>}
-                  </span>
-                  <span>{p.characterId} · {p.inputMode}</span>
+              {room.players.length === 0 ? (
+                <div className="lobby-player-row off">
+                  <span>Synchronising lobby with host…</span>
                 </div>
-              ))}
-            </div>
-
-            <div className="lobby-pairing-box">
-              <button
-                type="button"
-                className="lobby-btn"
-                disabled={busy}
-                onClick={handleGenerateOffer}
-              >
-                1. Generate Invite Offer (for Next Friend)
-              </button>
-
-              {offerToken && (
-                <>
-                  <textarea readOnly rows={3} value={offerToken} className="lobby-token" />
-                  <button
-                    type="button"
-                    className="lobby-btn small"
-                    onClick={() => copyText(offerToken, 'Offer token')}
-                  >
-                    Copy Offer Token (BB1:O:)
-                  </button>
-
-                  <textarea
-                    rows={3}
-                    placeholder="2. Paste friend's Answer token (BB1:A:...) here"
-                    value={answerInput}
-                    onChange={(e) => setAnswerInput(e.target.value)}
-                    className="lobby-token"
-                  />
-                  <button
-                    type="button"
-                    className="lobby-btn primary"
-                    disabled={busy || !answerInput.trim()}
-                    onClick={handleAcceptAnswer}
-                  >
-                    3. Accept Answer &amp; Connect
-                  </button>
-                </>
+              ) : (
+                room.players.map((p) => (
+                  <div key={p.playerId} className={`lobby-player-row ${p.connected ? '' : 'off'}`}>
+                    <span>
+                      <strong>{p.nickname}</strong>{' '}
+                      {p.playerId === room.hostPlayerId && <em className="tag">HOST</em>}
+                    </span>
+                    <span>
+                      {p.characterId} · {p.inputMode} · {p.ready ? 'READY' : 'WAIT'}
+                    </span>
+                  </div>
+                ))
               )}
             </div>
 
             <div className="lobby-actions">
               <button
                 type="button"
-                className="lobby-btn primary"
-                disabled={room.players.filter((p) => p.connected).length < 2}
-                onClick={handleStartMatch}
+                className="lobby-btn"
+                onClick={() => session.toggleReady()}
               >
-                START MATCH (MIN 2 PLAYERS)
+                TOGGLE READY
               </button>
-              <button type="button" className="lobby-btn ghost" onClick={handleLeave}>
-                Leave Host Room
-              </button>
-            </div>
-          </div>
-        )}
-
-        {view === 'join' && (
-          <div className="lobby-section">
-            <div className="lobby-room-bar">
-              <span>STATE: <strong>{flowState}</strong></span>
-              {room && <span>ROOM <strong>{room.roomCode}</strong></span>}
-            </div>
-
-            {!generatedAnswer ? (
-              <div className="lobby-pairing-box">
-                <textarea
-                  rows={3}
-                  placeholder="1. Paste Host's Offer token (BB1:O:...) here"
-                  value={offerToken}
-                  onChange={(e) => setOfferToken(e.target.value)}
-                  className="lobby-token"
-                />
+              {session.getRole() === 'host' && (
                 <button
                   type="button"
                   className="lobby-btn primary"
-                  disabled={busy || !offerToken.trim()}
-                  onClick={handleClientCreateAnswer}
+                  disabled={connectedCount < 2}
+                  onClick={handleStartMatch}
                 >
-                  2. Generate Answer Token
+                  START MATCH (MIN 2 PLAYERS)
                 </button>
-              </div>
-            ) : (
-              <div className="lobby-pairing-box">
-                <p className="lobby-note">
-                  Send this Answer token back to the Host. You will enter the lobby automatically
-                  when the DataChannel opens.
-                </p>
-                <textarea readOnly rows={3} value={generatedAnswer} className="lobby-token" />
-                <button
-                  type="button"
-                  className="lobby-btn small"
-                  onClick={() => copyText(generatedAnswer, 'Answer token')}
-                >
-                  Copy Answer Token (BB1:A:)
-                </button>
-              </div>
-            )}
-
-            {room && room.players.length > 0 && (
-              <div className="lobby-player-list">
-                {room.players.map((p) => (
-                  <div key={p.playerId} className="lobby-player-row">
-                    <span><strong>{p.nickname}</strong></span>
-                    <span>{p.characterId} · {p.inputMode}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="lobby-actions">
+              )}
               {flowState === 'in_match' && (
                 <button type="button" className="lobby-btn primary" onClick={onEnterMatch}>
                   ENTER MATCH
                 </button>
               )}
               <button type="button" className="lobby-btn ghost" onClick={handleLeave}>
-                Back
+                Leave Room
               </button>
             </div>
           </div>
         )}
 
-        {(statusMsg || errorMessage) && (
-          <div className={`lobby-status ${errorMessage ? 'err' : ''}`}>
-            {errorMessage || statusMsg}
+        {errorMessage && (
+          <div className={`lobby-status ${flowState === 'connection_failed' || flowState === 'error' ? 'err' : ''}`}>
+            {errorMessage}
           </div>
         )}
       </div>

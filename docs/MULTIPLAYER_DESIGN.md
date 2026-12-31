@@ -1,41 +1,48 @@
 # Multiplayer Design — BLAST BABLU!
 
-## Topology (Host-Authoritative Star)
-```text
-             CLIENT B
-                |
-CLIENT C ---- HOST (Authoritative) ---- CLIENT D
-                |
-             CLIENT E
-```
-- **Match Limits:** Minimum `2` players, maximum `10` players.
-- **No Fake Players:** Only real connected peers appear in the lobby and Foundation Arena.
-- **No Host Migration Yet:** If the host disconnects, clients enter `host_disconnected`.
+## Zero-Manual-Code Architecture
+Players **never** type, copy, paste, or scan room codes, connection codes, IP addresses, port numbers, SDP tokens, or QR codes.
 
-## Offline Local Hotspot Workflow (Implemented in Code; Pending Real-Device Test)
-1. One player enables their Android Wi-Fi hotspot (no mobile data/internet required).
-2. Other devices connect to that hotspot.
-3. Host selects `PLAY MULTIPLAYER → OFFLINE LOCAL → HOST OFFLINE MATCH` and generates a `BB1:O:` offer token (`WebRTCOfflineTransport`, `iceServers: []`).
-4. Joining player selects `JOIN OFFLINE MATCH`, pastes `BB1:O:`, generates `BB1:A:` answer token, and returns it to the host.
-5. Host accepts `BB1:A:`; both peers open two WebRTC DataChannels:
-   - `bb-reliable` (ordered, reliable): join, room state, character select, match start, kill confirmations, heartbeats/RTT.
-   - `bb-state` (unordered, `maxRetransmits: 0`): 20 Hz player movement transforms.
+```text
+MultiplayerLobbyScreen / GameArenaScreen
+                │
+     MultiplayerSessionManager (Protocol v2 + HostAuthorityValidator)
+                │
+        TransportManager
+        ├── WebRTCOnlineTransport  → server/signalingServer.mjs (WebSocket matchmaking + auto SDP/ICE relay + STUN/TURN)
+        └── OfflineLanTransport    → NativeLanTransportAdapter (Android Capacitor / Windows Tauri 2 UDP broadcast)
+```
+
+## Shared Topology (Host-Authoritative Star)
+- **Match Limits:** Minimum `2` players, maximum `10` players.
+- **No Fake Players:** Only real connected peers appear in lobbies and the arena.
+- **Dual WebRTC DataChannels (Online):**
+  - `bb-reliable` (ordered, reliable): join, ready toggle, character select, match start/end, kill confirmations, heartbeats/RTT.
+  - `bb-state` (unordered, `maxRetransmits: 0`): 20 Hz movement transforms with stale-sequence drop guard.
+- **No Host Migration Yet:** If the host disconnects, remaining peers receive `HOST_DISCONNECTED` and return cleanly.
 
 ## Status Breakdown
 | Component | Status | Notes |
 |---|---|---|
-| Versioned Protocol & Validator (`NetworkProtocol.ts`) | **Implemented & Unit-Tested** | Enforces protocol v1, max 16 KB, coordinate bounds, JSON validity. |
-| Offline SDP Codec (`OfflineSignalingCodec.ts`) | **Implemented & Unit-Tested** | Non-trickle `BB1:O:` / `BB1:A:` base64url tokens (zero cloud servers). |
-| Real WebRTC Offline Transport (`WebRTCOfflineTransport.ts`) | **Implemented (Not Yet Physical-Device Verified)** | Needs real Android hotspot test to confirm client isolation & ICE gathering. |
-| Session Manager (`MultiplayerSessionManager.ts`) | **Implemented** | Heartbeat (2s / 7s timeout), RTT, 20 Hz snapshots, host disconnect handling. |
-| Lobby UI & Dev Net Diagnostics | **Implemented** | `MultiplayerLobbyScreen.tsx` + `NetDiagnosticsPanel.tsx`. |
-| Remote Player Rendering & Interpolation | **Implemented** | `ArenaEngine.syncRemotePlayers()`. |
-| Online Internet Multiplayer (Signaling + STUN/TURN) | **Planned / Marked Coming Soon** | Static hosting (Vercel) cannot act as a real-time signaling/TURN server. |
-| QR Camera Scanner for Tokens | **Planned** | Copy/paste works today; QR rendering/scanning can layer on `OfflineSignalingCodec`. |
+| Protocol v2 (`NetworkProtocol.ts`) | **Implemented & Unit-Tested** | Adds `READY_TOGGLE`, `MATCH_ENDED`, `PLAYER_ACTION`, `RECONNECT_REQUEST`, `ERROR`. |
+| Unified Transport Layer (`TransportManager.ts`) | **Implemented & Unit-Tested** | Decouples session/game logic from online vs offline LAN transport. |
+| Online Signalling & Matchmaking Server (`server/signalingServer.mjs`) | **Implemented & Integration-Tested (Localhost)** | Zero-dependency Node RFC 6455 WebSocket server with `/health`, `/ice-config`, `FIND_MATCH`, `CREATE_ROOM`, `JOIN_ROOM`, `SIGNAL` relay, rate limiting, and heartbeat cleanup. |
+| Online WebRTC Transport (`WebRTCOnlineTransport.ts`) | **Implemented (Pending Deployed Server/TURN)** | Automatic offer/answer/ICE trickling; STUN/TURN configured strictly via `.env.example` env vars (no hardcoded secrets). |
+| Offline LAN Transport (`OfflineLanTransport.ts`) | **Implemented & Unit-Tested (Mock Native)** | Deduplicates & expires rooms; honestly reports unavailable in pure browser sandbox. |
+| Windows Tauri 2 LAN Module (`src-tauri/src/lan_transport.rs`) | **Scaffolded (Uncompiled)** | `cargo`/`rustc` are missing on this dev machine. |
+| Android Capacitor LAN Plugin (`android-plugin/BlastBabluLanPlugin.kt`) | **Scaffolded (Uncompiled)** | JDK/`gradle`/Android SDK are missing on this dev machine. |
+| Zero-Code Lobby UI (`MultiplayerLobbyScreen.tsx`) | **Implemented** | Replaces all manual SDP/token textareas with automatic discovery, Quick Match, Create Room, Ready toggle, and Start Match. |
+| Legacy `OfflineSignalingCodec.ts` / `WebRTCOfflineTransport.ts` | **Isolated / Deprecated** | No longer wired into the lobby or session manager. |
 
-## Real-Device Validation Plan (Pending)
-- **Test A:** 2 Android phones on one hotspot, mobile data OFF.
-- **Test B:** 3 devices (2 Android + 1 Windows laptop).
-- **Test C:** Hotspot disable/re-enable interruption test.
-- **Test D:** Host browser close → verify clients show `host_disconnected`.
-- **Test E:** Windows laptop keyboard/mouse play with zero mobile overlays.
+## Environment Variables (`.env.example`)
+- `VITE_SIGNALING_URL`: Client WebSocket URL (default `ws://<host>:8787`).
+- `PORT`: Signalling server port (default `8787`).
+- `STUN_URLS`: Comma-separated STUN URLs.
+- `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`: Optional TURN relay credentials (never hardcoded).
+- `ALLOWED_ORIGINS`: CORS/Origin allowlist.
+
+## Known Limitations & External Dependencies
+- **Pure browser offline LAN:** Browsers cannot open raw UDP broadcast or TCP listening sockets; automatic offline hotspot discovery requires the installed Android APK or Windows app.
+- **Public internet play:** Requires deploying `server/signalingServer.mjs` to a public host with TLS (`wss://`) and configuring a TURN server for strict carrier NATs.
+- **Native builds:** Compiling `BlastBabluLanPlugin.kt` (Android APK) and `lan_transport.rs` (Tauri Windows EXE) requires installing Android SDK/JDK and Rust/Cargo respectively.
+- **Real-device validation:** Physical Android↔Android, Android↔Windows, and Windows↔Windows hotspot/internet tests have not yet been executed.

@@ -7,7 +7,10 @@ import {
   type LobbyFlowState,
   MultiplayerSessionManager,
 } from './game/multiplayer/MultiplayerSessionManager';
-import { type RoomStateSnapshot } from './game/multiplayer/MultiplayerTypes';
+import {
+  type RoomStateSnapshot,
+  type RoomSummary,
+} from './game/multiplayer/MultiplayerTypes';
 import { type PlayerTransformPayload } from './game/multiplayer/NetworkProtocol';
 import './App.css';
 
@@ -23,6 +26,7 @@ function getInitialMode(): AppMode {
 export function App() {
   const [mode, setMode] = useState<AppMode>(getInitialMode);
   const [room, setRoom] = useState<RoomStateSnapshot | null>(null);
+  const [discoveredRooms, setDiscoveredRooms] = useState<RoomSummary[]>([]);
   const [flowState, setFlowState] = useState<LobbyFlowState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [remoteTransforms, setRemoteTransforms] = useState<PlayerTransformPayload[]>([]);
@@ -41,6 +45,7 @@ export function App() {
     () =>
       new MultiplayerSessionManager({
         onRoomUpdate: (nextRoom) => setRoom(nextRoom),
+        onRoomsDiscovered: (rooms) => setDiscoveredRooms(rooms),
         onFlowUpdate: (state, err) => {
           setFlowState(state);
           setErrorMsg(err ?? null);
@@ -124,6 +129,7 @@ export function App() {
         <MultiplayerLobbyScreen
           session={session}
           room={room}
+          discoveredRooms={discoveredRooms}
           flowState={flowState}
           errorMessage={errorMsg}
           onEnterMatch={() => navigate('arena')}

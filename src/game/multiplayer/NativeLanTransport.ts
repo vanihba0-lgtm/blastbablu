@@ -68,3 +68,28 @@ export class UnavailableNativeLanAdapter implements NativeLanTransportAdapter {
     // No-op
   }
 }
+
+/**
+ * Selects the best available LAN transport adapter at runtime:
+ * - Capacitor Android plugin if running inside the installed Android APK
+ * - Tauri 2 Rust bridge if running inside the installed Windows desktop app
+ * - Honest UnavailableNativeLanAdapter in pure browser environments
+ */
+export function createPlatformNativeLanAdapter(): NativeLanTransportAdapter {
+  if (typeof window === 'undefined') {
+    return new UnavailableNativeLanAdapter();
+  }
+  const win = window as unknown as {
+    Capacitor?: { Plugins?: { BlastBabluLan?: NativeLanTransportAdapter } };
+    __BLAST_BABLU_TAURI_LAN__?: NativeLanTransportAdapter;
+  };
+  const androidPlugin = win.Capacitor?.Plugins?.BlastBabluLan;
+  if (androidPlugin && androidPlugin.isAvailable) {
+    return androidPlugin;
+  }
+  const tauriBridge = win.__BLAST_BABLU_TAURI_LAN__;
+  if (tauriBridge && tauriBridge.isAvailable) {
+    return tauriBridge;
+  }
+  return new UnavailableNativeLanAdapter();
+}

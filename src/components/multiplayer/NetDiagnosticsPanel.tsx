@@ -76,8 +76,8 @@ export function NetDiagnosticsPanel({ session }: NetDiagnosticsPanelProps) {
               ✕
             </button>
           </div>
-          <div>Role: <strong>{diag.role}</strong> · Mode: <strong>offline_local</strong></div>
-          <div>Room: <strong>{diag.roomCode}</strong> · Peers: <strong>{diag.connectedPlayers}</strong></div>
+          <div>Role: <strong>{diag.role}</strong> · Mode: <strong>{diag.mode}</strong></div>
+          <div>Room: <strong>{diag.roomId}</strong> · Peers: <strong>{diag.connectedPlayers}</strong></div>
           <div>State: <strong>{diag.transport.state}</strong> ({diag.flowState})</div>
           <div>TX: {diag.transport.messagesSent} · RX: {diag.transport.messagesReceived} · Drop: {diag.transport.invalidMessagesDropped}</div>
           <div>RTT: {diag.rttMs !== null ? `${diag.rttMs} ms` : '—'} · Last RX: {ageLabel}</div>

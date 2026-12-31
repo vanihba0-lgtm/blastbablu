@@ -1,6 +1,6 @@
 import { type RoomStateSnapshot } from './MultiplayerTypes';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_MESSAGE_BYTES = 16 * 1024;
 export const MAX_ARENA_COORD = 120;
 
@@ -10,17 +10,23 @@ export type NetworkMessageType =
   | 'JOIN_ACCEPTED'
   | 'JOIN_REJECTED'
   | 'PLAYER_DISCONNECTED'
+  | 'RECONNECT_REQUEST'
   | 'HEARTBEAT'
   | 'HEARTBEAT_ACK'
   | 'LEAVE_REQUEST'
   | 'ROOM_STATE'
   | 'CHARACTER_SELECTED'
+  | 'READY_TOGGLE'
+  | 'MATCH_STARTING'
   | 'MATCH_STARTED'
+  | 'MATCH_ENDED'
   | 'PLAYER_TRANSFORM'
+  | 'PLAYER_ACTION'
   | 'WORLD_SNAPSHOT'
   | 'KILL_CLAIM'
   | 'KILL_CONFIRMED'
-  | 'HOST_DISCONNECTED';
+  | 'HOST_DISCONNECTED'
+  | 'ERROR';
 
 export interface NetworkEnvelope<TPayload = unknown> {
   v: number;
@@ -47,6 +53,27 @@ export interface JoinRejectedPayload {
 export interface CharacterSelectedPayload {
   playerId: string;
   characterId: string;
+}
+
+export interface ReadyTogglePayload {
+  playerId: string;
+  ready: boolean;
+}
+
+export interface MatchEndedPayload {
+  winnerPlayerIds: string[];
+  totalDefeated: number;
+  endedAt: number;
+}
+
+export interface PlayerActionPayload {
+  playerId: string;
+  action: 'shoot' | 'reload' | 'jump' | 'interact';
+}
+
+export interface ErrorPayload {
+  code: string;
+  message: string;
 }
 
 export interface HeartbeatPayload {
@@ -88,17 +115,23 @@ const VALID_TYPES = new Set<NetworkMessageType>([
   'JOIN_ACCEPTED',
   'JOIN_REJECTED',
   'PLAYER_DISCONNECTED',
+  'RECONNECT_REQUEST',
   'HEARTBEAT',
   'HEARTBEAT_ACK',
   'LEAVE_REQUEST',
   'ROOM_STATE',
   'CHARACTER_SELECTED',
+  'READY_TOGGLE',
+  'MATCH_STARTING',
   'MATCH_STARTED',
+  'MATCH_ENDED',
   'PLAYER_TRANSFORM',
+  'PLAYER_ACTION',
   'WORLD_SNAPSHOT',
   'KILL_CLAIM',
   'KILL_CONFIRMED',
   'HOST_DISCONNECTED',
+  'ERROR',
 ]);
 
 export function createEnvelope<TPayload>(

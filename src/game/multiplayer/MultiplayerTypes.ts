@@ -2,10 +2,17 @@ export type NetworkTransportMode = 'online' | 'offline_local';
 
 export type ConnectionLifecycleState =
   | 'disconnected'
+  | 'searching'
+  | 'room_found'
   | 'signaling'
   | 'connecting'
   | 'connected'
+  | 'synchronising'
   | 'reconnecting'
+  | 'connection_failed'
+  | 'host_disconnected'
+  | 'match_starting'
+  | 'match_ended'
   | 'error';
 
 export type MatchLifecycleState =
@@ -23,7 +30,22 @@ export interface PlayerRegistration {
   connected: boolean;
 }
 
+export interface RoomSummary {
+  roomId: string;
+  hostPlayerId: string;
+  hostNickname: string;
+  playerCount: number;
+  maxPlayers: number;
+  transportMode: NetworkTransportMode;
+  platform: 'android' | 'windows' | 'browser';
+  status: 'lobby' | 'active';
+  hostAddress?: string;
+  port?: number;
+  discoveredAtMs: number;
+}
+
 export interface RoomStateSnapshot {
+  /** Internal unique session identifier (never required to be typed or shared by players). */
   roomCode: string;
   transportMode: NetworkTransportMode;
   hostPlayerId: string;
@@ -33,6 +55,7 @@ export interface RoomStateSnapshot {
   players: PlayerRegistration[];
   kittuTargetCount: number;
   kittusDefeated: number;
+  winnerPlayerIds?: string[];
 }
 
 export interface ClientInputMessage {
