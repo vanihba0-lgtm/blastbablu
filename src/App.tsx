@@ -1,19 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { GameArenaScreen } from './screens/GameArenaScreen';
 import { CharacterLabScreen } from './screens/CharacterLabScreen';
+import { MultiplayerLobbyScreen } from './screens/MultiplayerLobbyScreen';
+import {
+  type LobbyFlowState,
+  MultiplayerSessionManager,
+} from './game/multiplayer/MultiplayerSessionManager';
+import { type RoomStateSnapshot } from './game/multiplayer/MultiplayerTypes';
+import { type PlayerTransformPayload } from './game/multiplayer/NetworkProtocol';
 import './App.css';
 
-type AppMode = 'arena' | 'character_lab';
+type AppMode = 'lobby' | 'arena' | 'character_lab';
 
 export function App() {
-  const [mode, setMode] = useState<AppMode>('arena');
+  const [mode, setMode] = useState<AppMode>('lobby');
+  const [room, setRoom] = useState<RoomStateSnapshot | null>(null);
+  const [flowState, setFlowState] = useState<LobbyFlowState>('idle');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [remoteTransforms, setRemoteTransforms] = useState<PlayerTransformPayload[]>([]);
+
+  const session = useMemo(
+    () =>
+      new MultiplayerSessionManager({
+        onRoomUpdate: (nextRoom) => setRoom(nextRoom),
+        onFlowUpdate: (state, err) => {
+          setFlowState(state);
+          setErrorMsg(err ?? null);
+          if (state === 'in_match') {
+            setMode('arena');
+          }
+        },
+        onRemoteTransforms: (players) => setRemoteTransforms(players),
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      session.dispose();
+    };
+  }, [session]);
 
   if (mode === 'character_lab') {
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%' }}>
         <button
           type="button"
-          onClick={() => setMode('arena')}
+          onClick={() => setMode('lobby')}
           style={{
             position: 'fixed',
             bottom: 14,
@@ -29,14 +62,35 @@ export function App() {
             cursor: 'pointer',
           }}
         >
-          ← Back to Foundation Arena
+          ← Back to Lobby
         </button>
         <CharacterLabScreen />
       </div>
     );
   }
 
-  return <GameArenaScreen onOpenCharacterLab={() => setMode('character_lab')} />;
+  if (mode === 'arena') {
+    return (
+      <GameArenaScreen
+        session={session}
+        remoteTransforms={remoteTransforms}
+        onBackToLobby={() => setMode('lobby')}
+        onOpenCharacterLab={() => setMode('character_lab')}
+      />
+    );
+  }
+
+  return (
+    <MultiplayerLobbyScreen
+      session={session}
+      room={room}
+      flowState={flowState}
+      errorMessage={errorMsg}
+      onEnterMatch={() => setMode('arena')}
+      onSoloTest={() => setMode('arena')}
+      onOpenCharacterLab={() => setMode('character_lab')}
+    />
+  );
 }
 
 export default App;

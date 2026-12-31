@@ -5,13 +5,24 @@ import { InputManager } from '../game/input/InputManager';
 import { DEFAULT_INPUT_SENSITIVITY } from '../game/input/InputTypes';
 import { detectCurrentPlatform, type PlatformProfile } from '../game/platform/PlatformDetector';
 import { BattleGlyphOverlay } from '../components/battleglyph/BattleGlyphOverlay';
+import { NetDiagnosticsPanel } from '../components/multiplayer/NetDiagnosticsPanel';
+import { type MultiplayerSessionManager } from '../game/multiplayer/MultiplayerSessionManager';
+import { type PlayerTransformPayload } from '../game/multiplayer/NetworkProtocol';
 import './GameArenaScreen.css';
 
 export interface GameArenaScreenProps {
+  session?: MultiplayerSessionManager;
+  remoteTransforms?: PlayerTransformPayload[];
+  onBackToLobby?: () => void;
   onOpenCharacterLab?: () => void;
 }
 
-export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
+export function GameArenaScreen({
+  session,
+  remoteTransforms,
+  onBackToLobby,
+  onOpenCharacterLab,
+}: GameArenaScreenProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaEngine | null>(null);
   const desktopAdapterRef = useRef<DesktopInputAdapter | null>(null);
@@ -35,6 +46,7 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
     x: 0,
     z: 4,
     nearInteractable: false,
+    remotePlayerCount: 0,
   });
 
   // Track viewport resize & orientation changes cleanly
@@ -57,6 +69,7 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
       container: el,
       inputManager,
       onHudUpdate: (snapshot) => setHud(snapshot),
+      onLocalTransform: (t) => session?.submitLocalTransform(t),
     });
     engineRef.current = engine;
 
@@ -64,7 +77,13 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [inputManager]);
+  }, [inputManager, session]);
+
+  useEffect(() => {
+    if (remoteTransforms) {
+      engineRef.current?.syncRemotePlayers(remoteTransforms);
+    }
+  }, [remoteTransforms]);
 
   // Attach DesktopInputAdapter ONLY in desktop mode (never leaks onto mobile)
   useEffect(() => {
@@ -115,7 +134,11 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
       <div className="arena-hud-top">
         <div className="arena-title-chip">
           <span className="arena-logo">BLAST BABLU!</span>
-          <span className="arena-phase-tag">FOUNDATION ARENA</span>
+          <span className="arena-phase-tag">
+            {session && session.getRole() !== 'none'
+              ? `${session.getRole().toUpperCase()} · ${hud.remotePlayerCount + 1}P`
+              : 'SOLO INPUT TEST'}
+          </span>
         </div>
         <div className="arena-ammo-chip">
           <span className="slot">W{hud.weaponSlot + 1}</span>
@@ -227,6 +250,15 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
               >
                 Reset Position
               </button>
+              {onBackToLobby && (
+                <button
+                  type="button"
+                  className="arena-btn"
+                  onClick={onBackToLobby}
+                >
+                  Multiplayer Lobby
+                </button>
+              )}
               {onOpenCharacterLab && (
                 <button
                   type="button"
@@ -240,6 +272,8 @@ export function GameArenaScreen({ onOpenCharacterLab }: GameArenaScreenProps) {
           </div>
         </div>
       )}
+
+      {session && <NetDiagnosticsPanel session={session} />}
     </div>
   );
 }

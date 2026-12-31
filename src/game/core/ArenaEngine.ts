@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type InputManager } from '../input/InputManager';
+import { type PlayerTransformPayload } from '../multiplayer/NetworkProtocol';
 import { PlayerController, type PlayerStateSnapshot } from './PlayerController';
 
 export interface ArenaHudSnapshot {
@@ -12,12 +13,20 @@ export interface ArenaHudSnapshot {
   x: number;
   z: number;
   nearInteractable: boolean;
+  remotePlayerCount: number;
 }
 
 export interface ArenaEngineOptions {
   container: HTMLElement;
   inputManager: InputManager;
   onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
+  onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
+}
+
+interface RemoteAvatar {
+  group: THREE.Group;
+  targetPos: THREE.Vector3;
+  targetYaw: number;
 }
 
 /**
@@ -30,6 +39,7 @@ export class ArenaEngine {
   private input: InputManager;
   private controller = new PlayerController();
   private onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
+  private onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
 
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -37,17 +47,20 @@ export class ArenaEngine {
   private playerGroup: THREE.Group;
   private muzzleFlash: THREE.Mesh;
   private interactBeacon: THREE.Mesh;
+  private remoteAvatars = new Map<string, RemoteAvatar>();
 
   private rafId = 0;
   private lastTime = performance.now();
   private flashTimer = 0;
   private hudEmitAccum = 0;
+  private netEmitAccum = 0;
   private paused = false;
 
   constructor(options: ArenaEngineOptions) {
     this.container = options.container;
     this.input = options.inputManager;
     this.onHudUpdate = options.onHudUpdate;
+    this.onLocalTransform = options.onLocalTransform;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -170,6 +183,58 @@ export class ArenaEngine {
     this.input.resetAll();
   }
 
+  /**
+   * Synchronizes real remote players received from the authoritative multiplayer host.
+   * No fake or simulated players are ever created here.
+   */
+  syncRemotePlayers(players: PlayerTransformPayload[]): void {
+    const activeIds = new Set(players.map((p) => p.playerId));
+    for (const [id, avatar] of this.remoteAvatars.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(avatar.group);
+        this.remoteAvatars.delete(id);
+      }
+    }
+
+    const palette = ['#60a5fa', '#f97316', '#f472b6', '#a78bfa', '#facc15', '#2dd4bf'];
+    for (let idx = 0; idx < players.length; idx++) {
+      const p = players[idx];
+      let avatar = this.remoteAvatars.get(p.playerId);
+      if (!avatar) {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
+          new THREE.MeshStandardMaterial({
+            color: palette[idx % palette.length],
+            roughness: 0.55,
+          }),
+        );
+        body.position.y = 0.8;
+        body.castShadow = true;
+        group.add(body);
+
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.16, 0.24),
+          new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
+        );
+        visor.position.set(0, 1.32, 0.24);
+        group.add(visor);
+
+        group.position.set(p.x, p.y, p.z);
+        this.scene.add(group);
+        avatar = {
+          group,
+          targetPos: new THREE.Vector3(p.x, p.y, p.z),
+          targetYaw: p.facingYaw,
+        };
+        this.remoteAvatars.set(p.playerId, avatar);
+      } else {
+        avatar.targetPos.set(p.x, p.y, p.z);
+        avatar.targetYaw = p.facingYaw;
+      }
+    }
+  }
+
   private handleResize = () => {
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
@@ -222,6 +287,31 @@ export class ArenaEngine {
     this.playerGroup.rotation.y = s.facingYaw;
     this.updateCamera(s);
 
+    // Smoothly interpolate real remote players
+    const lerpFactor = 1 - Math.exp(-12 * dt);
+    for (const avatar of this.remoteAvatars.values()) {
+      avatar.group.position.lerp(avatar.targetPos, lerpFactor);
+      const diff = avatar.targetYaw - avatar.group.rotation.y;
+      avatar.group.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * lerpFactor;
+    }
+
+    // Emit local transform at ~20 Hz for real multiplayer sessions
+    if (this.onLocalTransform) {
+      this.netEmitAccum += dt;
+      if (this.netEmitAccum >= 0.05) {
+        this.netEmitAccum = 0;
+        this.onLocalTransform({
+          x: s.x,
+          y: s.y,
+          z: s.z,
+          facingYaw: s.facingYaw,
+          aiming: s.aiming,
+          shooting: s.shooting,
+          grounded: s.grounded,
+        });
+      }
+    }
+
     this.hudEmitAccum += dt;
     if (this.hudEmitAccum >= 0.06 && this.onHudUpdate) {
       this.hudEmitAccum = 0;
@@ -237,6 +327,7 @@ export class ArenaEngine {
         x: s.x,
         z: s.z,
         nearInteractable,
+        remotePlayerCount: this.remoteAvatars.size,
       });
     }
 

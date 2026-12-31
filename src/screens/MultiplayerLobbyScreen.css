@@ -1,0 +1,213 @@
+.lobby-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top, #1f3144 0%, #0f1621 70%);
+  overflow-y: auto;
+}
+
+.lobby-card {
+  width: 100%;
+  max-width: 480px;
+  background: rgba(18, 25, 36, 0.94);
+  border: 1px solid #2e3e56;
+  border-radius: 12px;
+  padding: 22px;
+  color: #edf2f7;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+}
+
+.lobby-brand {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.lobby-kicker {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #86efac;
+  margin-bottom: 4px;
+}
+
+.lobby-brand h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: 0.06em;
+}
+
+.lobby-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lobby-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: #a9b8d0;
+}
+
+.lobby-field input,
+.lobby-field select,
+.lobby-token {
+  width: 100%;
+  background: #101722;
+  color: #f1f5f9;
+  border: 1px solid #2f3e56;
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+
+.lobby-token {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  resize: none;
+}
+
+.lobby-badge-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.05em;
+}
+
+.badge.ok {
+  background: #2d6a4f;
+  color: #dcfce7;
+}
+
+.badge.dim {
+  background: #273142;
+  color: #94a3b8;
+}
+
+.lobby-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #b4c2d8;
+}
+
+.lobby-room-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #101722;
+  border: 1px solid #2b3a50;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+}
+
+.lobby-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 130px;
+  overflow-y: auto;
+}
+
+.lobby-player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #141e2c;
+  border: 1px solid #26344a;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+}
+
+.lobby-player-row.off {
+  opacity: 0.5;
+}
+
+.lobby-player-row .tag {
+  font-style: normal;
+  font-size: 0.62rem;
+  background: #2d6a4f;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-left: 6px;
+}
+
+.lobby-pairing-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #121a27;
+  border: 1px dashed #334561;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.lobby-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lobby-btn {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #354761;
+  background: #1c2637;
+  color: #f1f5f9;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.lobby-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lobby-btn.primary {
+  background: #2d6a4f;
+  border-color: #52b788;
+}
+
+.lobby-btn.small {
+  padding: 6px 10px;
+  font-size: 0.74rem;
+}
+
+.lobby-btn.ghost {
+  background: transparent;
+  color: #9fb0c9;
+  font-size: 0.76rem;
+}
+
+.lobby-status {
+  margin-top: 12px;
+  font-size: 0.76rem;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(45, 106, 79, 0.2);
+  border: 1px solid rgba(82, 183, 136, 0.4);
+  color: #d1fae5;
+}
+
+.lobby-status.err {
+  background: rgba(185, 28, 28, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
