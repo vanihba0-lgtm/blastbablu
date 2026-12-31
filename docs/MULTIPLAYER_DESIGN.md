@@ -1,12 +1,14 @@
 # Multiplayer Design — BLAST BABLU!
 
-## Rules
-- Minimum players: `2` | Maximum players: `10`
-- Strictly offline local-network play (one Android phone hosts a Wi-Fi hotspot; others join without mobile data or internet).
-- Authoritative host model: Host owns match state, Kittu spawning/AI/health/death, kill attribution, and final scoreboard.
-- No Firebase, Supabase, Photon, PlayFab, or cloud matchmaking servers.
+## Core Rules
+- **Match Size:** Minimum `2` players, maximum `10` players.
+- **Cross-Platform Matches:** Mobile (BATTLEGLYPH touch) and laptop (keyboard/mouse) players share the exact same simulation rules and room state.
+- **Authoritative Host Model:** Host validates player registration, unique character reservations, Kittu spawning/health (1 HP), kill attribution (no duplicate credits), scoreboards, and ties.
 
-## Transport & Offline Signaling (Phase 03 Gate)
-- **Transport:** WebRTC DataChannels.
-- **Signaling:** Offline local signaling (QR-based SDP offer/answer + local ICE candidate exchange).
-- **Validation Gate:** Must prove 2 → 3 → 5 → 10 Android phones connecting and syncing movement with mobile data disabled before full world/lobby production.
+## Status Breakdown
+| Layer | Status | Notes |
+|---|---|---|
+| Transport-independent interfaces (`src/game/multiplayer/MultiplayerTypes.ts`) | **Implemented** | Shared contract for `'online'` and `'offline_local'` transports. |
+| Host-authoritative validator (`src/game/multiplayer/HostAuthorityContract.ts`) | **Implemented & Unit-Tested** | Enforces 2–10 limits, unique character slots, 1-kill-per-Kittu, tie handling. |
+| Offline local transport (WebRTC + local signaling) | **Planned / Not Yet Implemented** | Must account for Android hotspot client isolation and QR/local SDP exchange. |
+| Online internet transport (Signaling + STUN/TURN) | **Planned / Not Yet Implemented** | Vercel static hosting does not provide real-time signaling or TURN relays. |

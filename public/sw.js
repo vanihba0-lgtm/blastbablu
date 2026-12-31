@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blast-bablu-shell-v1';
+const CACHE_NAME = 'blast-bablu-shell-v2';
 const APP_SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -19,6 +19,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  // Do not aggressively cache huge future modular asset packs or Blender reference files
+  if (url.pathname.includes('/assets/characters/') && url.pathname.includes('/blender/')) {
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

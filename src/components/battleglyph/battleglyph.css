@@ -1,0 +1,215 @@
+.bglyph-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  z-index: 20;
+  --bglyph-scale: 1;
+}
+
+.bglyph-look-surface {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 58%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.bglyph-root.handed-left .bglyph-look-surface {
+  right: auto;
+  left: 0;
+}
+
+/* --- Adaptive Hexagonal Movement Surface --- */
+.bglyph-move-pad {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: max(28px, env(safe-area-inset-left));
+  width: calc(132px * var(--bglyph-scale));
+  height: calc(132px * var(--bglyph-scale));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.bglyph-root.handed-left .bglyph-move-pad {
+  left: auto;
+  right: max(28px, env(safe-area-inset-right));
+}
+
+.bglyph-hex-outer {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(25% 5%, 75% 5%, 98% 50%, 75% 95%, 25% 95%, 2% 50%);
+  background: rgba(18, 24, 34, 0.42);
+  border: 1px solid rgba(196, 224, 210, 0.25);
+  box-shadow: inset 0 0 22px rgba(74, 222, 128, 0.08);
+  backdrop-filter: blur(4px);
+}
+
+.bglyph-hex-ring {
+  position: absolute;
+  inset: 14%;
+  clip-path: polygon(25% 5%, 75% 5%, 98% 50%, 75% 95%, 25% 95%, 2% 50%);
+  background: rgba(45, 106, 79, 0.16);
+  transition: background 0.15s ease;
+}
+
+.bglyph-move-pad.active .bglyph-hex-ring {
+  background: rgba(74, 222, 128, 0.24);
+}
+
+.bglyph-dir-beam {
+  position: absolute;
+  width: 48%;
+  height: 3px;
+  left: 50%;
+  top: 50%;
+  transform-origin: 0% 50%;
+  background: linear-gradient(90deg, rgba(134, 239, 172, 0.9), rgba(134, 239, 172, 0));
+  pointer-events: none;
+}
+
+.bglyph-puck {
+  position: relative;
+  width: calc(46px * var(--bglyph-scale));
+  height: calc(46px * var(--bglyph-scale));
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+  background: rgba(235, 245, 238, 0.26);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.04s linear;
+}
+
+.bglyph-puck-core {
+  width: 40%;
+  height: 40%;
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+  background: #86efac;
+}
+
+/* --- Tactical Segmented Action Deck --- */
+.bglyph-action-deck {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: max(24px, env(safe-area-inset-right));
+  width: calc(210px * var(--bglyph-scale));
+  height: calc(165px * var(--bglyph-scale));
+  pointer-events: none;
+}
+
+.bglyph-root.handed-left .bglyph-action-deck {
+  right: auto;
+  left: max(24px, env(safe-area-inset-left));
+}
+
+.bglyph-key {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(18, 24, 34, 0.56);
+  color: #f3f6f4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  clip-path: polygon(16% 0%, 84% 0%, 100% 24%, 100% 76%, 84% 100%, 16% 100%, 0% 76%, 0% 24%);
+  backdrop-filter: blur(4px);
+  transition: transform 0.08s ease, background 0.1s ease;
+}
+
+.bglyph-key.pressed {
+  transform: scale(0.92);
+  background: rgba(45, 106, 79, 0.85);
+}
+
+.bglyph-key .bglyph-glyph {
+  font-size: calc(16px * var(--bglyph-scale));
+  line-height: 1;
+}
+
+.bglyph-key .bglyph-label {
+  font-size: calc(9px * var(--bglyph-scale));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.bglyph-key.primary-fire {
+  width: calc(74px * var(--bglyph-scale));
+  height: calc(74px * var(--bglyph-scale));
+  right: 0;
+  bottom: calc(20px * var(--bglyph-scale));
+  background: rgba(217, 70, 56, 0.62);
+  border-color: rgba(255, 180, 170, 0.55);
+}
+
+.bglyph-key.primary-fire.pressed {
+  background: rgba(239, 68, 68, 0.92);
+}
+
+.bglyph-key.aim {
+  width: calc(54px * var(--bglyph-scale));
+  height: calc(54px * var(--bglyph-scale));
+  right: calc(84px * var(--bglyph-scale));
+  bottom: calc(78px * var(--bglyph-scale));
+}
+
+.bglyph-key.jump {
+  width: calc(56px * var(--bglyph-scale));
+  height: calc(56px * var(--bglyph-scale));
+  right: calc(82px * var(--bglyph-scale));
+  bottom: calc(8px * var(--bglyph-scale));
+}
+
+.bglyph-key.reload {
+  width: calc(48px * var(--bglyph-scale));
+  height: calc(48px * var(--bglyph-scale));
+  right: calc(148px * var(--bglyph-scale));
+  bottom: calc(52px * var(--bglyph-scale));
+}
+
+.bglyph-key.reload.alert {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.bglyph-key.swap {
+  width: calc(48px * var(--bglyph-scale));
+  height: calc(48px * var(--bglyph-scale));
+  right: calc(12px * var(--bglyph-scale));
+  bottom: calc(106px * var(--bglyph-scale));
+}
+
+.bglyph-key.interact {
+  width: calc(52px * var(--bglyph-scale));
+  height: calc(52px * var(--bglyph-scale));
+  right: calc(146px * var(--bglyph-scale));
+  bottom: calc(112px * var(--bglyph-scale));
+  border-color: #86efac;
+  color: #bbf7d0;
+}
+
+.bglyph-pause-btn {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  width: 40px;
+  height: 36px;
+  background: rgba(18, 24, 34, 0.56);
+  color: #e9eef7;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  pointer-events: auto;
+  cursor: pointer;
+}

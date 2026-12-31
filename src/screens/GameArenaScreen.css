@@ -1,0 +1,206 @@
+.arena-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141c27;
+}
+
+.arena-viewport {
+  position: absolute;
+  inset: 0;
+}
+
+.arena-hud-top {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.arena-title-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 20, 30, 0.72);
+  border: 1px solid rgba(196, 224, 210, 0.22);
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+
+.arena-logo {
+  font-weight: 800;
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  color: #f4f7f5;
+}
+
+.arena-phase-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #86efac;
+}
+
+.arena-ammo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  background: rgba(14, 20, 30, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.arena-ammo-chip .slot {
+  color: #86efac;
+  font-size: 0.74rem;
+}
+
+.arena-crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 12;
+  transition: transform 0.1s ease;
+}
+
+.arena-crosshair::before,
+.arena-crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(248, 250, 252, 0.82);
+}
+
+.arena-crosshair::before {
+  top: 8px;
+  left: 0;
+  width: 18px;
+  height: 2px;
+}
+
+.arena-crosshair::after {
+  left: 8px;
+  top: 0;
+  width: 2px;
+  height: 18px;
+}
+
+.arena-crosshair.aiming {
+  transform: translate(-50%, -50%) scale(0.72);
+}
+
+.arena-desktop-hint {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(14, 20, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  pointer-events: none;
+  z-index: 14;
+  text-align: center;
+}
+
+.arena-rotate-prompt,
+.arena-pause-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 14, 22, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+  padding: 20px;
+}
+
+.arena-rotate-card,
+.arena-pause-card {
+  width: 100%;
+  max-width: 380px;
+  background: #141c28;
+  border: 1px solid #2e3b52;
+  border-radius: 10px;
+  padding: 22px;
+  text-align: center;
+  color: #f1f5f9;
+}
+
+.arena-rotate-icon {
+  font-size: 2.2rem;
+  color: #86efac;
+  margin-bottom: 6px;
+}
+
+.arena-pause-card h2 {
+  margin: 0 0 6px;
+  letter-spacing: 0.08em;
+}
+
+.arena-pause-sub {
+  margin: 0 0 16px;
+  font-size: 0.8rem;
+  color: #9fb0c9;
+}
+
+.arena-mobile-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  margin-bottom: 16px;
+  font-size: 0.8rem;
+}
+
+.arena-mobile-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arena-pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arena-btn {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #33415c;
+  background: #1d2534;
+  color: #f1f5f9;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.arena-btn.primary {
+  background: #2d6a4f;
+  border-color: #52b788;
+}
+
+.arena-btn.ghost {
+  background: transparent;
+  color: #9fb0c9;
+  font-size: 0.78rem;
+}

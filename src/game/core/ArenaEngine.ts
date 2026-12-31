@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import { type InputManager } from '../input/InputManager';
+import { PlayerController, type PlayerStateSnapshot } from './PlayerController';
+
+export interface ArenaHudSnapshot {
+  ammo: number;
+  maxAmmo: number;
+  reloading: boolean;
+  aiming: boolean;
+  weaponSlot: number;
+  grounded: boolean;
+  x: number;
+  z: number;
+  nearInteractable: boolean;
+}
+
+export interface ArenaEngineOptions {
+  container: HTMLElement;
+  inputManager: InputManager;
+  onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
+}
+
+/**
+ * Shared Three.js development arena for testing cross-platform player input,
+ * movement, third-person camera, and responsive rendering.
+ * Uses a temporary placeholder avatar — final approved Blender characters plug in later.
+ */
+export class ArenaEngine {
+  private container: HTMLElement;
+  private input: InputManager;
+  private controller = new PlayerController();
+  private onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
+
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private playerGroup: THREE.Group;
+  private muzzleFlash: THREE.Mesh;
+  private interactBeacon: THREE.Mesh;
+
+  private rafId = 0;
+  private lastTime = performance.now();
+  private flashTimer = 0;
+  private hudEmitAccum = 0;
+  private paused = false;
+
+  constructor(options: ArenaEngineOptions) {
+    this.container = options.container;
+    this.input = options.inputManager;
+    this.onHudUpdate = options.onHudUpdate;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(Math.max(this.container.clientWidth, 1), Math.max(this.container.clientHeight, 1));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#1d2a3a');
+    this.scene.fog = new THREE.Fog('#1d2a3a', 26, 72);
+
+    this.camera = new THREE.PerspectiveCamera(
+      55,
+      Math.max(this.container.clientWidth, 1) / Math.max(this.container.clientHeight, 1),
+      0.1,
+      120,
+    );
+
+    // Balanced daylight-styled foundation lighting
+    const hemi = new THREE.HemisphereLight('#dce9ff', '#3c4248', 1.15);
+    this.scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#fff5e4', 2.0);
+    sun.position.set(14, 22, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -26;
+    sun.shadow.camera.right = 26;
+    sun.shadow.camera.top = 26;
+    sun.shadow.camera.bottom = -26;
+    this.scene.add(sun);
+
+    // Minimal development ground plane + tactical grid
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(52, 52),
+      new THREE.MeshStandardMaterial({ color: '#2b3644', roughness: 0.9, metalness: 0.04 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    const grid = new THREE.GridHelper(48, 24, '#4c617a', '#354354');
+    grid.position.y = 0.01;
+    this.scene.add(grid);
+
+    // Subtle spatial landmarks for testing camera orbit & movement speed
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#455568', roughness: 0.78 });
+    const positions: Array<[number, number]> = [
+      [-10, -10],
+      [10, -10],
+      [-10, 10],
+      [10, 10],
+      [0, -16],
+    ];
+    for (const [px, pz] of positions) {
+      const h = px === 0 ? 4.2 : 2.8;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 2.2), pillarMat);
+      pillar.position.set(px, h / 2, pz);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      this.scene.add(pillar);
+    }
+
+    // Interactable beacon test marker (context-sensitive mobile control test)
+    this.interactBeacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({
+        color: '#86efac',
+        emissive: '#22c55e',
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+      }),
+    );
+    this.interactBeacon.position.set(0, 1.15, -4);
+    this.scene.add(this.interactBeacon);
+
+    // Temporary stylized placeholder avatar (NOT a final character asset)
+    this.playerGroup = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
+      new THREE.MeshStandardMaterial({ color: '#4ade80', roughness: 0.55 }),
+    );
+    body.position.y = 0.8;
+    body.castShadow = true;
+    this.playerGroup.add(body);
+
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.16, 0.24),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
+    );
+    visor.position.set(0, 1.32, 0.24);
+    this.playerGroup.add(visor);
+
+    this.muzzleFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 10),
+      new THREE.MeshBasicMaterial({ color: '#fde047' }),
+    );
+    this.muzzleFlash.position.set(0.32, 1.05, 0.62);
+    this.muzzleFlash.visible = false;
+    this.playerGroup.add(this.muzzleFlash);
+
+    this.scene.add(this.playerGroup);
+
+    window.addEventListener('resize', this.handleResize);
+    this.animate();
+  }
+
+  getCanvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  resetPlayer(): void {
+    this.controller.reset();
+    this.input.resetAll();
+  }
+
+  private handleResize = () => {
+    const w = Math.max(this.container.clientWidth, 1);
+    const h = Math.max(this.container.clientHeight, 1);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private updateCamera(state: Readonly<PlayerStateSnapshot>): void {
+    const dist = state.aiming ? 3.2 : 5.6;
+    const height = state.aiming ? 1.85 : 2.35;
+    const targetX = state.x;
+    const targetY = state.y + 1.35;
+    const targetZ = state.z;
+
+    const camX = targetX + Math.sin(state.yaw) * Math.cos(state.pitch) * dist;
+    const camY = Math.max(0.65, targetY + Math.sin(state.pitch) * dist + (height - 1.35) * 0.35);
+    const camZ = targetZ + Math.cos(state.yaw) * Math.cos(state.pitch) * dist;
+
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.25);
+    this.camera.lookAt(targetX, targetY, targetZ);
+  }
+
+  private animate = () => {
+    this.rafId = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.lastTime = now;
+
+    this.interactBeacon.rotation.y += dt * 1.4;
+    this.interactBeacon.position.y = 1.15 + Math.sin(now * 0.003) * 0.14;
+
+    if (!this.paused) {
+      const frame = this.input.consumeFrame();
+      const events = this.controller.step(frame, dt);
+      if (events.firedShot) {
+        this.flashTimer = 0.08;
+      }
+    }
+
+    if (this.flashTimer > 0) {
+      this.flashTimer -= dt;
+      this.muzzleFlash.visible = true;
+    } else {
+      this.muzzleFlash.visible = false;
+    }
+
+    const s = this.controller.getState();
+    this.playerGroup.position.set(s.x, s.y, s.z);
+    this.playerGroup.rotation.y = s.facingYaw;
+    this.updateCamera(s);
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.06 && this.onHudUpdate) {
+      this.hudEmitAccum = 0;
+      const nearInteractable =
+        Math.hypot(s.x - this.interactBeacon.position.x, s.z - this.interactBeacon.position.z) < 2.6;
+      this.onHudUpdate({
+        ammo: s.ammo,
+        maxAmmo: s.maxAmmo,
+        reloading: s.reloading,
+        aiming: s.aiming,
+        weaponSlot: s.weaponSlot,
+        grounded: s.grounded,
+        x: s.x,
+        z: s.z,
+        nearInteractable,
+      });
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}
