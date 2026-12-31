@@ -99,10 +99,12 @@ export function MultiplayerLobbyScreen({
   };
 
   const handleStartMatch = () => {
-    const res = session.startMatch();
-    if (res.started) {
-      onEnterMatch();
-    }
+    session.startMatchWithCountdown(3);
+  };
+
+  const handleCancelSearch = () => {
+    session.cancelMatchmaking();
+    setBusy(false);
   };
 
   const handleLeave = async () => {
@@ -222,6 +224,15 @@ export function MultiplayerLobbyScreen({
               >
                 REFRESH ROOMS
               </button>
+              {(busy || flowState === 'searching' || flowState === 'connecting') && (
+                <button
+                  type="button"
+                  className="lobby-btn"
+                  onClick={handleCancelSearch}
+                >
+                  CANCEL MATCHMAKING
+                </button>
+              )}
             </div>
 
             <div className="lobby-player-list">
@@ -301,6 +312,22 @@ export function MultiplayerLobbyScreen({
             </div>
 
             <div className="lobby-actions">
+              <label className="lobby-field">
+                <span>Switch Character Slot</span>
+                <select
+                  value={selectedChar}
+                  onChange={(e) => {
+                    setSelectedChar(e.target.value);
+                    session.selectCharacter(e.target.value);
+                  }}
+                >
+                  {ROSTER_SLOTS.map((slot) => (
+                    <option key={slot.playerId} value={slot.playerId}>
+                      {slot.playerId} — {slot.nickname}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
                 className="lobby-btn"
@@ -312,10 +339,12 @@ export function MultiplayerLobbyScreen({
                 <button
                   type="button"
                   className="lobby-btn primary"
-                  disabled={connectedCount < 2}
+                  disabled={connectedCount < 2 || flowState === 'match_starting'}
                   onClick={handleStartMatch}
                 >
-                  START MATCH (MIN 2 PLAYERS)
+                  {flowState === 'match_starting'
+                    ? `STARTING (${session.getCountdownSeconds() ?? 3})…`
+                    : 'START MATCH (MIN 2 PLAYERS)'}
                 </button>
               )}
               {flowState === 'in_match' && (

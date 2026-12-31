@@ -8,6 +8,9 @@ import {
 export interface PeerDiagnostics {
   peerId: string;
   connectionState: string;
+  iceConnectionState?: string;
+  selectedCandidateType?: string;
+  usingTurnRelay?: boolean;
   reliableChannelState: string;
   stateChannelState: string;
 }

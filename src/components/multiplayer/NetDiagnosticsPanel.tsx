@@ -82,8 +82,10 @@ export function NetDiagnosticsPanel({ session }: NetDiagnosticsPanelProps) {
           <div>TX: {diag.transport.messagesSent} · RX: {diag.transport.messagesReceived} · Drop: {diag.transport.invalidMessagesDropped}</div>
           <div>RTT: {diag.rttMs !== null ? `${diag.rttMs} ms` : '—'} · Last RX: {ageLabel}</div>
           {diag.transport.peers.map((p) => (
-            <div key={p.peerId} style={{ color: '#9fb0c9', marginTop: 3 }}>
-              {p.peerId}: {p.connectionState} [{p.reliableChannelState}/{p.stateChannelState}]
+            <div key={p.peerId} style={{ color: '#9fb0c9', marginTop: 4, borderTop: '1px solid #243247', paddingTop: 3 }}>
+              <div><strong>{p.peerId}</strong>: {p.connectionState}</div>
+              <div>ICE: {p.iceConnectionState ?? '—'} · Cand: {p.selectedCandidateType ?? '—'}</div>
+              <div>TURN Relay: {p.usingTurnRelay ? 'YES' : 'NO'} · DC: [{p.reliableChannelState}/{p.stateChannelState}]</div>
             </div>
           ))}
           {diag.transport.lastDisconnectReason && (

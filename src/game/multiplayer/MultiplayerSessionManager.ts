@@ -107,6 +107,8 @@ export class MultiplayerSessionManager {
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private snapshotTimer: ReturnType<typeof setInterval> | null = null;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  private countdownSeconds: number | null = null;
   private listeners: SessionSnapshotListener;
   private unsubs: Array<() => void> = [];
 
@@ -217,6 +219,10 @@ export class MultiplayerSessionManager {
 
   getFlowState(): LobbyFlowState {
     return this.flowState;
+  }
+
+  getCountdownSeconds(): number | null {
+    return this.countdownSeconds;
   }
 
   getDiagnostics(): SessionDiagnostics {
@@ -414,6 +420,53 @@ export class MultiplayerSessionManager {
       );
       this.transportManager.getActive().sendToPeer(this.hostPlayerId, JSON.stringify(env), 'reliable');
     }
+  }
+
+  cancelMatchmaking(): void {
+    this.cleanupTimers();
+    if (this.transportManager.getActiveMode() === 'online') {
+      this.onlineTransport.cancelMatchmaking();
+    }
+    this.role = 'none';
+    this.room = null;
+    this.countdownSeconds = null;
+    this.setFlow('idle', null);
+    this.emitRoom();
+  }
+
+  startMatchWithCountdown(seconds = 3): { started: boolean; reason?: string } {
+    if (this.role !== 'host' || !this.room) {
+      return { started: false, reason: 'Only the host can start the match.' };
+    }
+    const check = this.authority.canStartMatch(this.room);
+    if (!check.allowed) {
+      return { started: false, reason: check.reason };
+    }
+    if (this.countdownTimer) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
+    this.countdownSeconds = Math.max(1, Math.floor(seconds));
+    this.broadcastReliable('MATCH_STARTING', { secondsLeft: this.countdownSeconds });
+    this.setFlow('match_starting', `Match starting in ${this.countdownSeconds}…`);
+
+    this.countdownTimer = setInterval(() => {
+      if (this.countdownSeconds === null) return;
+      this.countdownSeconds -= 1;
+      if (this.countdownSeconds <= 0) {
+        if (this.countdownTimer) {
+          clearInterval(this.countdownTimer);
+          this.countdownTimer = null;
+        }
+        this.countdownSeconds = null;
+        this.startMatch();
+      } else {
+        this.broadcastReliable('MATCH_STARTING', { secondsLeft: this.countdownSeconds });
+        this.setFlow('match_starting', `Match starting in ${this.countdownSeconds}…`);
+      }
+    }, 1000);
+
+    return { started: true };
   }
 
   startMatch(): { started: boolean; reason?: string } {
@@ -640,7 +693,16 @@ export class MultiplayerSessionManager {
       return;
     }
 
+    if (env.type === 'MATCH_STARTING') {
+      const payload = env.payload as { secondsLeft?: number } | undefined;
+      const secs = typeof payload?.secondsLeft === 'number' ? payload.secondsLeft : 3;
+      this.countdownSeconds = secs;
+      this.setFlow('match_starting', `Match starting in ${secs}…`);
+      return;
+    }
+
     if (env.type === 'MATCH_STARTED') {
+      this.countdownSeconds = null;
       if (this.room) {
         this.room.matchState = 'active';
         this.emitRoom();
@@ -743,6 +805,10 @@ export class MultiplayerSessionManager {
     if (this.snapshotTimer) {
       clearInterval(this.snapshotTimer);
       this.snapshotTimer = null;
+    }
+    if (this.countdownTimer) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
     }
   }
 

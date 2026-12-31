@@ -77,18 +77,74 @@ describe('SignalingServer & Unified Transports', () => {
     expect(stunOnly.iceServers.length).toBeGreaterThanOrEqual(1);
 
     const withTurn = buildIceConfigFromEnv({
-      STUN_URLS: 'stun:example.com:3478',
+      STUN_URLS: 'stun:example.com:3478,not-a-valid-url',
       TURN_URL: 'turn:turn.example.com:3478',
       TURN_USERNAME: 'u-test',
       TURN_CREDENTIAL: 'p-test',
     });
     expect(withTurn.hasTurn).toBe(true);
     expect(withTurn.iceServers.length).toBe(2);
+    expect(withTurn.iceServers[0]).toEqual({ urls: ['stun:example.com:3478'] });
     expect(withTurn.iceServers[1]).toEqual({
       urls: ['turn:turn.example.com:3478'],
       username: 'u-test',
       credential: 'p-test',
     });
+  });
+
+  it('enforces room capacity (10 max), idempotent joins, cancel matchmaking, and error handling', async () => {
+    const srv = await startSignalingServer({ port: 0 });
+    serverInstance = srv;
+
+    const clients = await Promise.all(
+      Array.from({ length: 11 }, async (_, i) => {
+        const c = await connectWs(srv.url);
+        c.sendJson({
+          type: 'REGISTER',
+          playerId: `CAP-${i}`,
+          nickname: `Player${i}`,
+          characterId: `PLAYER_${String(i + 1).padStart(3, '0')}`,
+          inputMode: 'desktop',
+          platform: 'windows',
+        });
+        await c.nextMessage((m) => m.type === 'REGISTERED');
+        return c;
+      }),
+    );
+
+    // Host creates room
+    clients[0].sendJson({ type: 'CREATE_ROOM' });
+    const created = await clients[0].nextMessage((m) => m.type === 'ROOM_ASSIGNED');
+    const roomId = created.roomId as string;
+
+    // Duplicate join is idempotent
+    clients[0].sendJson({ type: 'JOIN_ROOM', roomId });
+    const dup = await clients[0].nextMessage((m) => m.type === 'ROOM_ASSIGNED');
+    expect(dup.playerCount).toBe(1);
+
+    // Players 1..9 join successfully (total 10)
+    for (let i = 1; i <= 9; i++) {
+      clients[i].sendJson({ type: 'JOIN_ROOM', roomId });
+      const assigned = await clients[i].nextMessage((m) => m.type === 'ROOM_ASSIGNED');
+      expect(assigned.roomId).toBe(roomId);
+    }
+
+    // 11th player rejected with ROOM_FULL
+    clients[10].sendJson({ type: 'JOIN_ROOM', roomId });
+    const err = await clients[10].nextMessage((m) => m.type === 'ERROR');
+    expect(err.code).toBe('ROOM_FULL');
+
+    // Cancel matchmaking cleans up room membership
+    clients[9].sendJson({ type: 'CANCEL_MATCH' });
+    const left = await clients[9].nextMessage((m) => m.type === 'LEFT_ROOM');
+    expect(left.type).toBe('LEFT_ROOM');
+
+    // Bad JSON returns ERROR cleanly without crashing server
+    clients[10].ws.send('{not-json');
+    const badJson = await clients[10].nextMessage((m) => m.type === 'ERROR');
+    expect(badJson.code).toBe('BAD_JSON');
+
+    for (const c of clients) c.close();
   });
 
   it('handles health, automatic matchmaking, SDP/ICE relay, and host disconnect cleanup', async () => {

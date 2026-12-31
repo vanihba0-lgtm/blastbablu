@@ -10,28 +10,36 @@ const RATE_LIMIT_MAX_MESSAGES = 120;
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const CLIENT_TIMEOUT_MS = 45_000;
 
+function isValidIceUrl(url) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  return /^(stuns?|turns?):/i.test(trimmed);
+}
+
 /**
  * Build ICE server configuration from environment variables ONLY.
- * Never hardcode TURN credentials or secrets in source code.
+ * Validates URL schemes and never hardcodes TURN credentials or secrets.
  */
 export function buildIceConfigFromEnv(env = process.env) {
   const stunRaw = env.STUN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302';
   const stunUrls = stunRaw
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(isValidIceUrl);
 
   const iceServers = [];
   if (stunUrls.length > 0) {
     iceServers.push({ urls: stunUrls });
   }
-  if (env.TURN_URL && env.TURN_URL.trim().length > 0) {
-    const turnEntry = { urls: [env.TURN_URL.trim()] };
+  const turnUrl = env.TURN_URL ? env.TURN_URL.trim() : '';
+  const hasTurn = turnUrl.length > 0 && isValidIceUrl(turnUrl);
+  if (hasTurn) {
+    const turnEntry = { urls: [turnUrl] };
     if (env.TURN_USERNAME) turnEntry.username = env.TURN_USERNAME;
     if (env.TURN_CREDENTIAL) turnEntry.credential = env.TURN_CREDENTIAL;
     iceServers.push(turnEntry);
   }
-  return { iceServers, hasTurn: Boolean(env.TURN_URL && env.TURN_URL.trim().length > 0) };
+  return { iceServers, hasTurn };
 }
 
 function encodeWsFrame(opcode, payloadBuffer) {
@@ -225,6 +233,19 @@ export function startSignalingServer(options = {}) {
       return false;
     }
 
+    // Idempotent duplicate-join guard: already in this exact room
+    if (room.players.has(client.playerId) && client.roomId === roomId) {
+      sendJson(client, {
+        type: 'ROOM_ASSIGNED',
+        roomId,
+        hostPlayerId: room.hostPlayerId,
+        isHost: room.hostPlayerId === client.playerId,
+        playerCount: room.players.size,
+        maxPlayers: room.maxPlayers,
+      });
+      return true;
+    }
+
     // Prevent being in multiple matches at the same time
     if (client.roomId && client.roomId !== roomId) {
       removeClientFromRoom(client, 'switched_room');
@@ -372,7 +393,7 @@ export function startSignalingServer(options = {}) {
       return;
     }
 
-    if (msg.type === 'LEAVE_ROOM') {
+    if (msg.type === 'LEAVE_ROOM' || msg.type === 'CANCEL_MATCH') {
       removeClientFromRoom(client, 'left');
       sendJson(client, { type: 'LEFT_ROOM' });
       return;
