@@ -478,7 +478,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
         hostPlayerId: msg.hostPlayerId,
         isHost: this.isHost,
         playerCount: msg.playerCount ?? 1,
-        maxPlayers: msg.maxPlayers ?? 10,
+        maxPlayers: msg.maxPlayers ?? 12,
       };
       this.pendingCreateResolve?.({ roomId: info.roomId });
       this.pendingCreateResolve = null;

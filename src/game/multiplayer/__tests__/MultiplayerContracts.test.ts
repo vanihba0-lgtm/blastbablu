@@ -16,7 +16,7 @@ function makeRoom(playerCount: number): RoomStateSnapshot {
     transportMode: 'offline_local',
     hostPlayerId: 'p1',
     minPlayers: 2,
-    maxPlayers: 10,
+    maxPlayers: 12,
     matchState: 'active',
     players,
     kittuTargetCount: 100,
@@ -25,12 +25,14 @@ function makeRoom(playerCount: number): RoomStateSnapshot {
 }
 
 describe('HostAuthorityValidator', () => {
-  it('enforces 2-to-10 player match limits and unique character reservations', () => {
+  it('enforces 2-to-12 player match limits and unique character reservations', () => {
     const validator = new HostAuthorityValidator();
     expect(validator.canStartMatch(makeRoom(1)).allowed).toBe(false);
     expect(validator.canStartMatch(makeRoom(2)).allowed).toBe(true);
     expect(validator.canStartMatch(makeRoom(10)).allowed).toBe(true);
-    expect(validator.canStartMatch(makeRoom(11)).allowed).toBe(false);
+    expect(validator.canStartMatch(makeRoom(11)).allowed).toBe(true);
+    expect(validator.canStartMatch(makeRoom(12)).allowed).toBe(true);
+    expect(validator.canStartMatch(makeRoom(13)).allowed).toBe(false);
 
     const room = makeRoom(2);
     expect(validator.canReserveCharacter(room, 'p2', 'PLAYER_001')).toBe(false);

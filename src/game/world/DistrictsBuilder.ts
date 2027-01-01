@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createSeededRandom, ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
+import { createWorldTextures } from './WorldTextures';
 
 function findDistrict(id: string) {
   return ISLAND_DISTRICTS.find((d) => d.id === id)!;
@@ -31,14 +32,70 @@ export function createRemainingDistricts(collision?: CollisionWorld): DistrictsB
     return res;
   };
 
-  const plasterPalette = ['#e6d5bc', '#d8e2dc', '#f0e2c8', '#d7c4b0', '#ccd5d9'].map((c) =>
-    track(new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 })),
+  const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
+  if (textures) disposables.push(textures);
+
+  // Rich weathered earthy house palette (terracotta, muted ochre, dusty cream, faded blue, weathered sage)
+  const plasterPalette = [
+    ['#d9c3a5', 0.91],
+    ['#b8c7c4', 0.89],
+    ['#dfc79c', 0.9],
+    ['#c99c80', 0.92],
+    ['#b5c1cc', 0.88],
+    ['#c7bfa8', 0.93],
+    ['#a9b8a3', 0.9],
+  ].map(([c, r]) =>
+    track(
+      new THREE.MeshStandardMaterial({
+        color: c as string,
+        map: textures?.plasterMap ?? null,
+        roughness: r as number,
+      }),
+    ),
   );
-  const tileRoofMat = track(new THREE.MeshStandardMaterial({ color: '#9c4328', roughness: 0.84 }));
-  const thatchMat = track(new THREE.MeshStandardMaterial({ color: '#9e834d', roughness: 0.96 }));
-  const woodMat = track(new THREE.MeshStandardMaterial({ color: '#6b492b', roughness: 0.9 }));
-  const concreteMat = track(new THREE.MeshStandardMaterial({ color: '#7d8285', roughness: 0.92 }));
-  const rustMetalMat = track(new THREE.MeshStandardMaterial({ color: '#5c5552', roughness: 0.72, metalness: 0.35 }));
+  const tileRoofMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#b86c52',
+      map: textures?.roofTileMap ?? null,
+      roughness: 0.88,
+    }),
+  );
+  const tileRoofDarkMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#8f4d3a',
+      map: textures?.roofTileMap ?? null,
+      roughness: 0.91,
+    }),
+  );
+  const thatchMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#a38a56',
+      map: textures?.dirtMap ?? null,
+      roughness: 0.97,
+    }),
+  );
+  const woodMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#8d6c4d',
+      map: textures?.woodGrainMap ?? null,
+      roughness: 0.92,
+    }),
+  );
+  const concreteMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#8b8f91',
+      map: textures?.concreteMap ?? null,
+      roughness: 0.94,
+    }),
+  );
+  const rustMetalMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#6b5e57',
+      map: textures?.rockMap ?? null,
+      roughness: 0.78,
+      metalness: 0.32,
+    }),
+  );
   const hullMat = track(new THREE.MeshStandardMaterial({ color: '#45505c', roughness: 0.35, metalness: 0.72 }));
   const glowMat = track(
     new THREE.MeshStandardMaterial({
@@ -48,7 +105,13 @@ export function createRemainingDistricts(collision?: CollisionWorld): DistrictsB
       roughness: 0.25,
     }),
   );
-  const stoneMat = track(new THREE.MeshStandardMaterial({ color: '#69706b', roughness: 0.95 }));
+  const stoneMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#737874',
+      map: textures?.rockMap ?? null,
+      roughness: 0.96,
+    }),
+  );
 
   // --- DISTRICT 02: VILLAGE SETTLEMENT ---
   const village = findDistrict('village');
@@ -97,7 +160,10 @@ export function createRemainingDistricts(collision?: CollisionWorld): DistrictsB
     collision?.addBox(`village_house_${i}`, x, z, w, d, y, y + h + 1.5);
 
     if (kind === 'tiled') {
-      const roof = new THREE.Mesh(track(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.4, 4)), tileRoofMat);
+      const roof = new THREE.Mesh(
+        track(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.4, 4)),
+        i % 2 === 0 ? tileRoofMat : tileRoofDarkMat,
+      );
       roof.position.y = h + 1.15;
       roof.rotation.y = Math.PI / 4;
       roof.castShadow = true;

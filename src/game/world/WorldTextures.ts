@@ -7,6 +7,10 @@ export interface WorldTextureSet {
   concreteMap: THREE.CanvasTexture;
   rockMap: THREE.CanvasTexture;
   foliageMap: THREE.CanvasTexture;
+  grassGroundMap: THREE.CanvasTexture;
+  plasterMap: THREE.CanvasTexture;
+  roofTileMap: THREE.CanvasTexture;
+  woodGrainMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -120,6 +124,115 @@ export function createWorldTextures(): WorldTextureSet {
     }
   }, 2, 2);
 
+  // Neutral-bright organic vegetation ground texture (multiplied with vertex colors)
+  // Creates the impression of natural grass coverage, dark/light dots & subtle soil patches
+  const grassGroundMap = makeCanvasTex(256, (ctx, s) => {
+    ctx.fillStyle = '#cfd4c8';
+    ctx.fillRect(0, 0, s, s);
+    // Soft irregular soil/moss patches
+    for (let i = 0; i < 160; i++) {
+      const x = seededNoise(i, 21, 83) * s;
+      const y = seededNoise(i, 22, 89) * s;
+      const r = 6 + seededNoise(i, 23, 97) * 18;
+      const n = seededNoise(i, 24, 101);
+      ctx.fillStyle =
+        n > 0.72
+          ? 'rgba(182,196,158,0.28)'
+          : n > 0.42
+            ? 'rgba(130,148,118,0.24)'
+            : 'rgba(148,128,104,0.22)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Fine dark-green & lighter-green organic dots / blade speckles
+    for (let i = 0; i < 4200; i++) {
+      const x = seededNoise(i, 25, 103) * s;
+      const y = seededNoise(i, 26, 107) * s;
+      const n = seededNoise(i, 27, 109);
+      const w = 1 + (n > 0.7 ? 1.5 : 0.6);
+      const h = 1.5 + n * 2.2;
+      ctx.fillStyle =
+        n > 0.75
+          ? 'rgba(218,236,192,0.42)'
+          : n > 0.42
+            ? 'rgba(104,128,92,0.38)'
+            : n > 0.16
+              ? 'rgba(58,82,52,0.42)'
+              : 'rgba(132,110,82,0.3)';
+      ctx.fillRect(x, y, w, h);
+    }
+  }, 42, 42);
+
+  // Subtle weathered plaster with mottling & bottom dampness variation
+  const plasterMap = makeCanvasTex(128, (ctx, s) => {
+    ctx.fillStyle = '#ebe6dc';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 120; i++) {
+      const x = seededNoise(i, 31, 113) * s;
+      const y = seededNoise(i, 32, 127) * s;
+      const r = 4 + seededNoise(i, 33, 131) * 14;
+      const n = seededNoise(i, 34, 137);
+      ctx.fillStyle = n > 0.52 ? 'rgba(255,252,244,0.16)' : 'rgba(138,126,110,0.14)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Fine grit speckles
+    for (let i = 0; i < 900; i++) {
+      const x = Math.floor(seededNoise(i, 35, 139) * s);
+      const y = Math.floor(seededNoise(i, 36, 149) * s);
+      const n = seededNoise(i, 37, 151);
+      ctx.fillStyle = n > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(92,82,68,0.12)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+    // Subtle lower-wall dust/weathering gradient
+    const grad = ctx.createLinearGradient(0, s * 0.65, 0, s);
+    grad.addColorStop(0, 'rgba(92,78,60,0)');
+    grad.addColorStop(1, 'rgba(84,70,54,0.28)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, s * 0.65, s, s * 0.35);
+  }, 1, 1);
+
+  // Terracotta / clay roof tile courses with subtle shade variation
+  const roofTileMap = makeCanvasTex(128, (ctx, s) => {
+    ctx.fillStyle = '#9c4c34';
+    ctx.fillRect(0, 0, s, s);
+    const rows = 8;
+    const cols = 8;
+    const rh = s / rows;
+    const cw = s / cols;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const n = seededNoise(c, r, 163);
+        ctx.fillStyle =
+          n > 0.68
+            ? 'rgba(196,104,70,0.45)'
+            : n > 0.32
+              ? 'rgba(148,68,46,0.35)'
+              : 'rgba(96,42,30,0.45)';
+        ctx.fillRect(c * cw + 1, r * rh + 1, cw - 2, rh - 2);
+        ctx.fillStyle = 'rgba(42,18,12,0.25)';
+        ctx.fillRect(c * cw, (r + 1) * rh - 2, cw, 2);
+      }
+    }
+  }, 2, 2);
+
+  // Natural weathered wood grain / plank texture
+  const woodGrainMap = makeCanvasTex(128, (ctx, s) => {
+    ctx.fillStyle = '#7e5a3a';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 16) {
+      ctx.fillStyle = 'rgba(44,28,16,0.28)';
+      ctx.fillRect(0, y, s, 2);
+      for (let i = 0; i < 6; i++) {
+        const n = seededNoise(i, y, 173);
+        ctx.fillStyle = n > 0.5 ? 'rgba(162,122,82,0.22)' : 'rgba(62,40,24,0.2)';
+        ctx.fillRect(0, y + 2 + i * 2, s, 2);
+      }
+    }
+  }, 1, 1);
+
   return {
     barkMap,
     asphaltMap,
@@ -127,6 +240,10 @@ export function createWorldTextures(): WorldTextureSet {
     concreteMap,
     rockMap,
     foliageMap,
+    grassGroundMap,
+    plasterMap,
+    roofTileMap,
+    woodGrainMap,
     dispose: () => {
       barkMap.dispose();
       asphaltMap.dispose();
@@ -134,6 +251,10 @@ export function createWorldTextures(): WorldTextureSet {
       concreteMap.dispose();
       rockMap.dispose();
       foliageMap.dispose();
+      grassGroundMap.dispose();
+      plasterMap.dispose();
+      roofTileMap.dispose();
+      woodGrainMap.dispose();
     },
   };
 }

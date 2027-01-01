@@ -51,9 +51,14 @@
   clip-path: circle(0% at 24% 48%);
 }
 
+.bb-intro.dock .bb-intro-letter {
+  opacity: 1;
+  transform: translateY(0) rotateX(0deg) scale(1);
+}
+
 .bb-intro.dock .bb-intro-letter.accent-word {
   color: var(--bb-accent-cyan);
-  text-shadow: 0 0 22px rgba(86, 217, 255, 0.45);
+  text-shadow: 0 0 22px rgba(86, 217, 255, 0.35);
   transition: color 0.72s var(--bb-ease), text-shadow 0.72s var(--bb-ease);
 }
 
@@ -174,7 +179,8 @@
 }
 
 .bb-intro.reveal .bb-intro-letter,
-.bb-intro.impact .bb-intro-letter {
+.bb-intro.impact .bb-intro-letter,
+.bb-intro.dock .bb-intro-letter {
   opacity: 1;
   transform: translateY(0) rotateX(0deg) scale(1);
 }
@@ -944,15 +950,15 @@
   transform: translateX(22px);
 }
 
-/* Home logo dock target stays invisible only while intro title travels to it */
+/* Home logo dock target stays invisible ONLY while the shared intro title is traveling into its exact spot */
 .bb-home-logo-hidden {
   opacity: 0;
-  transition: opacity 0.08s linear;
+  transition: none;
 }
 
 .bb-home-logo-visible {
   opacity: 1;
-  transition: opacity 0.08s linear;
+  transition: none;
 }
 @media (max-width: 860px) {
   .bb-menu-grid,

@@ -61,13 +61,6 @@ export async function createArbhitGltfInstance(): Promise<ArbhitGltfInstance> {
     }
   });
 
-  // Ground the model cleanly at local y = 0 (sole bottom)
-  root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(clonedScene);
-  if (Number.isFinite(box.min.y)) {
-    clonedScene.position.y -= box.min.y;
-  }
-
   // Build per-instance AnimationMixer and clip action map
   const mixer = new THREE.AnimationMixer(clonedScene);
   const clipByName = new Map<string, THREE.AnimationAction>();
@@ -115,8 +108,30 @@ export async function createArbhitGltfInstance(): Promise<ArbhitGltfInstance> {
     currentAction = nextAction;
   };
 
-  // Start in Idle immediately
+  // Start in Idle immediately and sample the real resting pose before measuring foot grounding
   play('idle', 0);
+  mixer.update(0);
+  root.updateMatrixWorld(true);
+
+  // Ground the model cleanly at local y = 0 (sole bottom) with a slight animation clearance
+  // so the slight pelvis dip in Walk/Run never pushes the clog soles underneath the road/terrain.
+  const FOOT_SOLE_CLEARANCE = 0.045;
+  const box = new THREE.Box3().setFromObject(clonedScene);
+  if (Number.isFinite(box.min.y)) {
+    clonedScene.position.y -= box.min.y - FOOT_SOLE_CLEARANCE;
+  }
+
+  // Track subtle per-clip root lift so Walk/Run/Land pelvis dips don't bury the soles
+  const CLIP_VERTICAL_LIFT: Record<ArbhitClipName, number> = {
+    idle: 0,
+    walk: 0.025,
+    run: 0.04,
+    jump: 0.02,
+    fall: 0.0,
+    land: 0.085,
+  };
+  const baseGroundedY = clonedScene.position.y;
+  let currentLift = 0;
 
   return {
     root,
@@ -124,6 +139,10 @@ export async function createArbhitGltfInstance(): Promise<ArbhitGltfInstance> {
     play,
     update(dt: number) {
       mixer.update(dt);
+      const targetLift = currentClip ? CLIP_VERTICAL_LIFT[currentClip] : 0;
+      const alpha = Math.min(1, dt * 14);
+      currentLift += (targetLift - currentLift) * alpha;
+      clonedScene.position.y = baseGroundedY + currentLift;
     },
     dispose() {
       mixer.stopAllAction();

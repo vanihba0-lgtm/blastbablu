@@ -92,18 +92,18 @@ describe('SignalingServer & Unified Transports', () => {
     });
   });
 
-  it('enforces room capacity (10 max), idempotent joins, cancel matchmaking, and error handling', async () => {
+  it('enforces room capacity (12 max), idempotent joins, cancel matchmaking, and error handling', async () => {
     const srv = await startSignalingServer({ port: 0 });
     serverInstance = srv;
 
     const clients = await Promise.all(
-      Array.from({ length: 11 }, async (_, i) => {
+      Array.from({ length: 13 }, async (_, i) => {
         const c = await connectWs(srv.url);
         c.sendJson({
           type: 'REGISTER',
           playerId: `CAP-${i}`,
           nickname: `Player${i}`,
-          characterId: `PLAYER_${String(i + 1).padStart(3, '0')}`,
+          characterId: `PLAYER_${String((i % 10) + 1).padStart(3, '0')}`,
           inputMode: 'desktop',
           platform: 'windows',
         });
@@ -122,26 +122,26 @@ describe('SignalingServer & Unified Transports', () => {
     const dup = await clients[0].nextMessage((m) => m.type === 'ROOM_ASSIGNED');
     expect(dup.playerCount).toBe(1);
 
-    // Players 1..9 join successfully (total 10)
-    for (let i = 1; i <= 9; i++) {
+    // Players 1..11 join successfully (total 12)
+    for (let i = 1; i <= 11; i++) {
       clients[i].sendJson({ type: 'JOIN_ROOM', roomId });
       const assigned = await clients[i].nextMessage((m) => m.type === 'ROOM_ASSIGNED');
       expect(assigned.roomId).toBe(roomId);
     }
 
-    // 11th player rejected with ROOM_FULL
-    clients[10].sendJson({ type: 'JOIN_ROOM', roomId });
-    const err = await clients[10].nextMessage((m) => m.type === 'ERROR');
+    // 13th player rejected with ROOM_FULL
+    clients[12].sendJson({ type: 'JOIN_ROOM', roomId });
+    const err = await clients[12].nextMessage((m) => m.type === 'ERROR');
     expect(err.code).toBe('ROOM_FULL');
 
     // Cancel matchmaking cleans up room membership
-    clients[9].sendJson({ type: 'CANCEL_MATCH' });
-    const left = await clients[9].nextMessage((m) => m.type === 'LEFT_ROOM');
+    clients[11].sendJson({ type: 'CANCEL_MATCH' });
+    const left = await clients[11].nextMessage((m) => m.type === 'LEFT_ROOM');
     expect(left.type).toBe('LEFT_ROOM');
 
     // Bad JSON returns ERROR cleanly without crashing server
-    clients[10].ws.send('{not-json');
-    const badJson = await clients[10].nextMessage((m) => m.type === 'ERROR');
+    clients[12].ws.send('{not-json');
+    const badJson = await clients[12].nextMessage((m) => m.type === 'ERROR');
     expect(badJson.code).toBe('BAD_JSON');
 
     for (const c of clients) c.close();
@@ -223,7 +223,7 @@ describe('SignalingServer & Unified Transports', () => {
         hostAddress: '192.168.43.1',
         port: 47778,
         playerCount: 1,
-        maxPlayers: 10,
+        maxPlayers: 12,
         platform: 'android',
         discoveredAtMs: Date.now(),
       },
@@ -233,7 +233,7 @@ describe('SignalingServer & Unified Transports', () => {
         hostAddress: '192.168.43.1',
         port: 47778,
         playerCount: 2,
-        maxPlayers: 10,
+        maxPlayers: 12,
         platform: 'android',
         discoveredAtMs: Date.now(),
       },

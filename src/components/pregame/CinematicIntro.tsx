@@ -84,7 +84,7 @@ export function CinematicIntro({
           const dy = t.top + t.height / 2 - (s.top + s.height / 2);
           const scaleX = t.width / s.width;
           const scaleY = t.height / s.height;
-          // Both intro and home logo now share single-line layout & tight bounds,
+          // Both intro and home logo share single-line layout & tight bounds,
           // so uniform scale matches both width and height cleanly without distortion.
           const scale = Math.max(0.18, Math.min(1.6, (scaleX + scaleY) * 0.5));
           setDockTransform(
@@ -93,10 +93,13 @@ export function CinematicIntro({
         }
       }
 
-      setStage('dock');
-      window.setTimeout(() => {
-        onComplete();
-      }, reducedMotion ? 180 : 1020);
+      // Apply dock class on the next frame so the browser commits the measured transform cleanly
+      window.requestAnimationFrame(() => {
+        setStage('dock');
+        window.setTimeout(() => {
+          onComplete();
+        }, reducedMotion ? 160 : 980);
+      });
     };
 
     if (typeof document !== 'undefined' && document.fonts?.ready) {

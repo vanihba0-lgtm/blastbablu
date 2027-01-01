@@ -121,6 +121,8 @@ export class DesktopInputAdapter {
     }
 
     if (action === 'pause') {
+      if (e.repeat) return;
+      e.preventDefault();
       this.input.triggerAction('pause');
       this.releasePointerLock();
       this.onPauseRequested?.();

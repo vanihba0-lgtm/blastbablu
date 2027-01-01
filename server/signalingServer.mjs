@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_PAYLOAD_BYTES = 64 * 1024;
-const MAX_PLAYERS_PER_ROOM = 10;
+const MAX_PLAYERS_PER_ROOM = 12;
 const RATE_LIMIT_WINDOW_MS = 10_000;
 const RATE_LIMIT_MAX_MESSAGES = 120;
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -229,7 +229,7 @@ export function startSignalingServer(options = {}) {
       return false;
     }
     if (room.players.size >= room.maxPlayers && !room.players.has(client.playerId)) {
-      sendError(client, 'ROOM_FULL', 'Match is full (maximum 10 players).');
+      sendError(client, 'ROOM_FULL', `Match is full (maximum ${room.maxPlayers} players).`);
       return false;
     }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
+import { createWorldTextures } from './WorldTextures';
 
 function createSignTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -51,10 +52,31 @@ export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
     return res;
   };
 
-  // Warm South Indian campus material palette
-  const creamMat = track(new THREE.MeshStandardMaterial({ color: '#e8dcc4', roughness: 0.85 }));
-  const terracottaMat = track(new THREE.MeshStandardMaterial({ color: '#b85b3c', roughness: 0.82 }));
-  const concreteMat = track(new THREE.MeshStandardMaterial({ color: '#9ca09e', roughness: 0.92 }));
+  const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
+  if (textures) disposables.push(textures);
+
+  // Warm South Indian campus material palette with weathered procedural texture detail
+  const creamMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#e6d8c0',
+      map: textures?.plasterMap ?? null,
+      roughness: 0.89,
+    }),
+  );
+  const terracottaMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#b86246',
+      map: textures?.plasterMap ?? null,
+      roughness: 0.86,
+    }),
+  );
+  const concreteMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#9a9e9a',
+      map: textures?.concreteMap ?? null,
+      roughness: 0.94,
+    }),
+  );
   const darkTrimMat = track(new THREE.MeshStandardMaterial({ color: '#2b3842', roughness: 0.65 }));
   const glassMat = track(
     new THREE.MeshStandardMaterial({
@@ -65,7 +87,13 @@ export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
       opacity: 0.72,
     }),
   );
-  const woodMat = track(new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.88 }));
+  const woodMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#8a623d',
+      map: textures?.woodGrainMap ?? null,
+      roughness: 0.9,
+    }),
+  );
   const boardMat = track(new THREE.MeshStandardMaterial({ color: '#1f4232', roughness: 0.9 }));
 
   // 1. Campus paved courtyard & parking pad

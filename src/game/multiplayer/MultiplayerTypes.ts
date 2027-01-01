@@ -102,6 +102,6 @@ export interface MultiplayerTransport {
 
 export const MATCH_PLAYER_LIMITS = {
   minPlayers: 2,
-  maxPlayers: 10,
+  maxPlayers: 12,
   defaultKittuCount: 100,
 } as const;

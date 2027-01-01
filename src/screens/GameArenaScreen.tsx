@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArenaEngine, type ArenaHudSnapshot, type GraphicsQuality } from '../game/core/ArenaEngine';
+import { ArenaEngine, type ArenaHudSnapshot, type CameraViewMode, type GraphicsQuality } from '../game/core/ArenaEngine';
 import { DesktopInputAdapter } from '../game/input/DesktopInputAdapter';
 import { InputManager } from '../game/input/InputManager';
 import { DEFAULT_INPUT_SENSITIVITY } from '../game/input/InputTypes';
@@ -38,6 +38,9 @@ export function GameArenaScreen({
   const [controlScale, setControlScale] = useState(1.0);
   const [touchSens, setTouchSens] = useState(DEFAULT_INPUT_SENSITIVITY.touchLookSensitivity);
   const [quality, setQuality] = useState<GraphicsQuality>('high');
+  const [cameraMode, setCameraMode] = useState<CameraViewMode>('close');
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+  const [showControlsInPause, setShowControlsInPause] = useState(false);
   const [districtBanner, setDistrictBanner] = useState<string | null>(null);
   const lastDistrictRef = useRef<string>('');
 
@@ -55,6 +58,7 @@ export function GameArenaScreen({
     nearInteractable: false,
     remotePlayerCount: 0,
     localCharacterModel: 'capsule',
+    cameraMode: 'close',
   });
 
   // Track viewport resize & orientation changes cleanly
@@ -113,7 +117,7 @@ export function GameArenaScreen({
       targetElement: engine.getCanvas(),
       inputManager,
       onPointerLockChange: setPointerLocked,
-      onPauseRequested: () => setPaused(true),
+      onPauseRequested: () => setPaused((prev) => !prev),
     });
     adapter.attach();
     desktopAdapterRef.current = adapter;
@@ -128,14 +132,51 @@ export function GameArenaScreen({
     engineRef.current?.setPaused(paused);
     if (paused) {
       inputManager.resetAll();
+      desktopAdapterRef.current?.releasePointerLock();
     }
   }, [paused, inputManager]);
+
+  // Camera toggle shortcut (V) and safe local pause on tab switch / blur
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'KeyV' && !paused) {
+        const next = engineRef.current?.toggleCameraMode() ?? (cameraMode === 'close' ? 'wide' : 'close');
+        setCameraMode(next);
+        setCameraNotice(next === 'close' ? 'CAMERA: CLOSE 3RD PERSON' : 'CAMERA: WIDE 3RD PERSON');
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden && !paused) {
+        inputManager.resetAll();
+        setPaused(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [cameraMode, inputManager, paused]);
+
+  useEffect(() => {
+    if (!cameraNotice) return;
+    const t = window.setTimeout(() => setCameraNotice(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [cameraNotice]);
 
   useEffect(() => {
     if (!districtBanner) return;
     const t = window.setTimeout(() => setDistrictBanner(null), 3200);
     return () => window.clearTimeout(t);
   }, [districtBanner]);
+
+  const handleToggleCamera = () => {
+    const next = engineRef.current?.toggleCameraMode() ?? (cameraMode === 'close' ? 'wide' : 'close');
+    setCameraMode(next);
+    setCameraNotice(next === 'close' ? 'CAMERA: CLOSE 3RD PERSON' : 'CAMERA: WIDE 3RD PERSON');
+  };
 
   const handleQualityChange = (q: GraphicsQuality) => {
     setQuality(q);
@@ -164,14 +205,14 @@ export function GameArenaScreen({
         </div>
       )}
 
-      {/* Compact Top-Left Game Identity & Status */}
+      {/* Minimal edge-aligned Cosmic HUD */}
       <div className="arena-hud-top">
         <div className="arena-title-chip">
           <span className="arena-logo">BLAST BABLU!</span>
           <span className="arena-phase-tag">
             {hud.districtName}
             {session && session.getRole() !== 'none'
-              ? ` · ${session.getRole().toUpperCase()} · ${hud.remotePlayerCount + 1}P`
+              ? ` · ${session.getRole().toUpperCase()} · ${hud.remotePlayerCount + 1}/12P`
               : ''}
           </span>
         </div>
@@ -183,11 +224,41 @@ export function GameArenaScreen({
         </div>
       </div>
 
+      {/* Compact Top-Right Local Camera & Pause Controls (works on Desktop & Mobile) */}
+      {!paused && !showRotatePrompt && (
+        <div className="arena-hud-top-right">
+          <button
+            type="button"
+            className="arena-mini-btn"
+            onClick={handleToggleCamera}
+            title="Switch camera distance (V)"
+          >
+            {cameraMode === 'close' ? 'CAM: CLOSE' : 'CAM: WIDE'}
+          </button>
+          {!isMobile && (
+            <button
+              type="button"
+              className="arena-mini-btn"
+              onClick={() => setPaused(true)}
+              title="Pause (Esc)"
+            >
+              PAUSE
+            </button>
+          )}
+        </div>
+      )}
+
+      {!paused && cameraNotice && (
+        <div className="arena-camera-toast" role="status" aria-live="polite">
+          {cameraNotice}
+        </div>
+      )}
+
       {/* Desktop-ONLY subtle keybind hint & pointer lock prompt (ZERO mobile overlays) */}
       {!isMobile && !paused && !pointerLocked && (
         <div className="arena-desktop-hint">
           <strong>Click arena to capture mouse</strong>
-          <span>WASD Move · Shift Sprint · Mouse Look · LMB Shoot · RMB Aim · Space Jump · R Reload · Wheel/1-2 Swap · Esc Pause</span>
+          <span>WASD Move · Shift Sprint · Mouse Look · V Camera · Space Jump · R Reload · Wheel/1-2 Swap · Esc Pause</span>
         </div>
       )}
 
@@ -215,14 +286,17 @@ export function GameArenaScreen({
         </div>
       )}
 
-      {/* Pause & Settings Overlay */}
+      {/* Pause & Settings Overlay (local-only freeze; multiplayer room stays live) */}
       {paused && (
-        <div className="arena-pause-backdrop">
+        <div className="arena-pause-backdrop" role="dialog" aria-modal="true" aria-label="Game paused">
           <div className="arena-pause-card">
+            <span className="arena-pause-brand">BLAST BABLU!</span>
             <h2>PAUSED</h2>
             <p className="arena-pause-sub">
-              Input Mode: <strong>{isMobile ? 'Mobile Touch (BATTLEGLYPH)' : 'Desktop (Keyboard + Mouse)'}</strong>
-              {platform.isHybridTouchLaptop ? ' · Hybrid touch laptop detected' : ''}
+              Input: <strong>{isMobile ? 'Mobile Touch (BATTLEGLYPH)' : 'Desktop (Keyboard + Mouse)'}</strong>
+              {session && session.getRole() !== 'none'
+                ? ' · Room stays live (only you are paused)'
+                : ''}
             </p>
 
             <div className="arena-quality-row" role="group" aria-label="Graphics quality">
@@ -237,6 +311,39 @@ export function GameArenaScreen({
                 </button>
               ))}
             </div>
+
+            <div className="arena-quality-row" style={{ gridTemplateColumns: '1fr 1fr' }} role="group" aria-label="Camera view">
+              <button
+                type="button"
+                className={`arena-quality-btn ${cameraMode === 'close' ? 'active' : ''}`}
+                onClick={() => {
+                  setCameraMode('close');
+                  engineRef.current?.setCameraMode('close');
+                }}
+              >
+                CAM: CLOSE
+              </button>
+              <button
+                type="button"
+                className={`arena-quality-btn ${cameraMode === 'wide' ? 'active' : ''}`}
+                onClick={() => {
+                  setCameraMode('wide');
+                  engineRef.current?.setCameraMode('wide');
+                }}
+              >
+                CAM: WIDE
+              </button>
+            </div>
+
+            {paused && showControlsInPause && (
+              <div className="arena-controls-help">
+                <div><strong>Move:</strong> WASD / Arrow keys (or joystick)</div>
+                <div><strong>Sprint:</strong> Shift (or RUN button)</div>
+                <div><strong>Camera View:</strong> V key (or CAM button)</div>
+                <div><strong>Jump / Reload:</strong> Space / R</div>
+                <div><strong>Pause / Resume:</strong> Escape</div>
+              </div>
+            )}
 
             {isMobile && (
               <div className="arena-mobile-settings">
@@ -287,6 +394,13 @@ export function GameArenaScreen({
                 }}
               >
                 Resume
+              </button>
+              <button
+                type="button"
+                className="arena-btn"
+                onClick={() => setShowControlsInPause((v) => !v)}
+              >
+                {showControlsInPause ? 'Hide Controls' : 'Controls'}
               </button>
               <button
                 type="button"

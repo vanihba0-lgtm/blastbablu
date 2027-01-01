@@ -203,7 +203,7 @@ export class OfflineLanTransport implements UnifiedTransportAdapter {
         hostPlayerId: profile.playerId,
         isHost: true,
         playerCount: 1,
-        maxPlayers: 10,
+        maxPlayers: 12,
       });
     }
     this.setState('connected', 'Advertising room on local Wi-Fi / hotspot...');

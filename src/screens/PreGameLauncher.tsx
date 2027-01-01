@@ -240,7 +240,7 @@ export function PreGameLauncher({
           {!room && activeTab === 'menu' && (
             <section className="bb-menu-grid">
               <div>
-                <span className="bb-kicker">BATTLEWORLD · 2–10 PLAYERS · MVSR CAMPUS</span>
+                <span className="bb-kicker">BATTLEWORLD · 2–12 PLAYERS · MVSR CAMPUS</span>
                 <h1
                   data-bb-home-logo=""
                   className={`bb-title ${showIntro && !introDocking ? 'bb-home-logo-hidden' : showIntro && introDocking ? 'bb-home-logo-hidden' : 'bb-home-logo-visible'}`}

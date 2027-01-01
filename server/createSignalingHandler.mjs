@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { buildIceConfigFromEnv } from './signalingServer.mjs';
 
 const MAX_PAYLOAD_BYTES = 64 * 1024;
-const MAX_PLAYERS_PER_ROOM = 10;
+const MAX_PLAYERS_PER_ROOM = 12;
 const STALE_CLIENT_MS = 90_000;
 
 function createRoomId() {
@@ -186,7 +186,7 @@ export function createDistributedSignalingCoordinator({ store, env = process.env
       return false;
     }
     if (room.playerIds.length >= room.maxPlayers) {
-      send({ type: 'ERROR', code: 'ROOM_FULL', message: 'Match is full (maximum 10 players).' });
+      send({ type: 'ERROR', code: 'ROOM_FULL', message: `Match is full (maximum ${room.maxPlayers} players).` });
       return false;
     }
 

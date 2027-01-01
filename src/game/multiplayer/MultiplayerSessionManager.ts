@@ -595,7 +595,7 @@ export class MultiplayerSessionManager {
           this.localPlayerId,
           this.room.roomCode,
           this.nextSeq(),
-          { reason: 'Room is full (maximum 10 players).' },
+          { reason: `Room is full (maximum ${this.room.maxPlayers} players).` },
         );
         active.sendToPeer(fromPeerId, JSON.stringify(rej), 'reliable');
         return;

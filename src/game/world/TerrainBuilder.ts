@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
+import { createWorldTextures } from './WorldTextures';
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -111,14 +112,20 @@ export function createTerrainAndOcean(): TerrainBundle {
   const colors = new Float32Array(pos.count * 3);
 
   const cDeepSand = new THREE.Color('#9c8357');
-  const cBeach = new THREE.Color('#bda476');
-  const cGrassLow = new THREE.Color('#355c2e');
+  const cBeach = new THREE.Color('#bfa678');
+  const cGrassLow = new THREE.Color('#3b6431');
   const cGrassMid = new THREE.Color('#274725');
+  const cForestFloor = new THREE.Color('#1e381d');
   const cEarth = new THREE.Color('#6b5034');
+  const cVillageSoil = new THREE.Color('#7c6445');
+  const cIndustrialGravel = new THREE.Color('#646869');
   const cRock = new THREE.Color('#51555a');
-  const cScorched = new THREE.Color('#1f1b1d');
-  const cCampus = new THREE.Color('#3f6336');
+  const cScorched = new THREE.Color('#221c1d');
+  const cCampus = new THREE.Color('#436b38');
   const tmp = new THREE.Color();
+
+  const FOREST = getDistrict('deep_forest');
+  const WILD = getDistrict('hidden_wilderness');
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -128,26 +135,47 @@ export function createTerrainAndOcean(): TerrainBundle {
 
     const crashDist = Math.hypot(x - CRASH.centerX, z - CRASH.centerZ);
     const collegeDist = Math.hypot(x - COLLEGE.centerX, z - COLLEGE.centerZ);
+    const forestDist = Math.hypot(x - FOREST.centerX, z - FOREST.centerZ);
+    const wildDist = Math.hypot(x - WILD.centerX, z - WILD.centerZ);
+    const villageDist = Math.hypot(x - VILLAGE.centerX, z - VILLAGE.centerZ);
+    const indDist = Math.hypot(x - INDUSTRIAL.centerX, z - INDUSTRIAL.centerZ);
+
+    const organicNoise = 0.5 + 0.5 * Math.sin(x * 0.045 + Math.cos(z * 0.032)) * Math.cos(z * 0.043);
+    const patchNoise = 0.5 + 0.5 * Math.sin(x * 0.11 - z * 0.09);
+    const micro = 0.91 + 0.18 * (0.5 + 0.5 * Math.sin(x * 0.21 + z * 0.17));
 
     if (y < 0.2) {
       tmp.copy(cDeepSand);
     } else if (y < 1.35) {
-      tmp.copy(cBeach).lerp(cGrassLow, smoothstep(0.55, 1.35, y));
+      tmp.copy(cBeach).lerp(cGrassLow, smoothstep(0.55, 1.35, y)).multiplyScalar(micro);
     } else if (y > 11.5) {
-      tmp.copy(cGrassMid).lerp(cRock, smoothstep(11.5, 19.5, y));
+      tmp.copy(cGrassMid).lerp(cRock, smoothstep(11.5, 19.5, y)).multiplyScalar(micro);
     } else {
-      const n = 0.5 + 0.5 * Math.sin(x * 0.045) * Math.cos(z * 0.045);
-      const micro = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(x * 0.17 + z * 0.13));
-      tmp.copy(cGrassLow).lerp(cGrassMid, n * 0.72).multiplyScalar(micro);
+      tmp.copy(cGrassLow).lerp(cGrassMid, organicNoise * 0.78).multiplyScalar(micro);
+      // Irregular subtle soil patches between lush grass areas
+      if (patchNoise > 0.76) {
+        tmp.lerp(cEarth, (patchNoise - 0.76) * 1.4);
+      }
       if (y > 6.8) {
-        tmp.lerp(cEarth, smoothstep(6.8, 11.0, y) * 0.48);
+        tmp.lerp(cEarth, smoothstep(6.8, 11.0, y) * 0.52);
       }
     }
 
+    if (forestDist < 82) {
+      tmp.lerp(cForestFloor, (1 - smoothstep(26, 82, forestDist)) * 0.68);
+    }
+    if (wildDist < 62) {
+      tmp.lerp(cForestFloor, (1 - smoothstep(18, 62, wildDist)) * 0.55);
+    }
+    if (villageDist < 48) {
+      tmp.lerp(cVillageSoil, (1 - smoothstep(18, 48, villageDist)) * (0.35 + patchNoise * 0.25));
+    }
+    if (indDist < 42) {
+      tmp.lerp(cIndustrialGravel, (1 - smoothstep(20, 42, indDist)) * 0.72);
+    }
     if (collegeDist < 52) {
       tmp.lerp(cCampus, 1 - smoothstep(34, 52, collegeDist));
     }
-
     if (crashDist < 34) {
       tmp.lerp(cScorched, (1 - smoothstep(8, 34, crashDist)) * 0.92);
     }
@@ -160,10 +188,12 @@ export function createTerrainAndOcean(): TerrainBundle {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
+  const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
-    metalness: 0.02,
+    map: textures?.grassGroundMap ?? null,
+    roughness: 0.95,
+    metalness: 0.01,
   });
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
@@ -250,6 +280,7 @@ export function createTerrainAndOcean(): TerrainBundle {
       foamMat.dispose();
       lakeGeo.dispose();
       lakeMat.dispose();
+      textures?.dispose();
     },
   };
 }

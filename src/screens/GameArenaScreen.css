@@ -74,6 +74,73 @@
   letter-spacing: 0.08em;
 }
 
+.arena-hud-top-right {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+  z-index: 16;
+}
+
+.arena-mini-btn {
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(86, 217, 255, 0.28);
+  background: rgba(7, 10, 19, 0.74);
+  backdrop-filter: blur(8px);
+  color: #dce7f7;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.arena-mini-btn:hover {
+  border-color: #56d9ff;
+  color: #f3f7ff;
+  background: rgba(50, 107, 255, 0.28);
+}
+
+.arena-camera-toast {
+  position: fixed;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(7, 10, 19, 0.8);
+  border: 1px solid rgba(86, 217, 255, 0.36);
+  color: #56d9ff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.arena-pause-brand {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #56d9ff;
+  margin-bottom: 4px;
+}
+
+.arena-controls-help {
+  text-align: left;
+  font-size: 0.74rem;
+  line-height: 1.55;
+  color: #b7c5dc;
+  background: rgba(7, 10, 19, 0.55);
+  border: 1px solid rgba(133, 147, 170, 0.2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
 /* Smooth District Entry Banner */
 .arena-district-banner {
   position: fixed;

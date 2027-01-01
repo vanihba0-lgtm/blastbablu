@@ -54,6 +54,7 @@ function buildRoadRibbon(road: RoadDefinition): THREE.BufferGeometry {
 
 export interface RoadNetworkBundle {
   group: THREE.Group;
+  getSurfaceOffset: (x: number, z: number) => number;
   dispose: () => void;
 }
 
@@ -85,6 +86,7 @@ export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle
   };
 
   const polePositions: Array<{ x: number; y: number; z: number }> = [];
+  const roadSamples: Array<{ x: number; z: number; halfW: number; yOffset: number }> = [];
 
   for (const road of ISLAND_ROADS) {
     const geo = buildRoadRibbon(road);
@@ -94,11 +96,18 @@ export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle
     mesh.receiveShadow = true;
     group.add(mesh);
 
+    const curve = new THREE.CatmullRomCurve3(
+      road.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    );
+    const yOff = road.tier === 'primary' ? 0.16 : road.tier === 'secondary' ? 0.13 : 0.09;
+    const sampleCount = Math.max(8, Math.ceil(curve.getLength() / 3.0));
+    for (let s = 0; s <= sampleCount; s++) {
+      const pt = curve.getPoint(s / sampleCount);
+      roadSamples.push({ x: pt.x, z: pt.z, halfW: road.width * 0.54, yOffset: yOff });
+    }
+
     // Place roadside utility poles along primary & secondary roads
     if (road.tier !== 'trail') {
-      const curve = new THREE.CatmullRomCurve3(
-        road.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
-      );
       const count = Math.max(2, Math.floor(curve.getLength() / 22));
       for (let i = 1; i < count; i++) {
         const t = i / count;
@@ -136,8 +145,22 @@ export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle
   poles.instanceMatrix.needsUpdate = true;
   group.add(poles);
 
+  const getSurfaceOffset = (x: number, z: number): number => {
+    let maxOff = 0;
+    for (let i = 0; i < roadSamples.length; i++) {
+      const s = roadSamples[i];
+      const dx = x - s.x;
+      const dz = z - s.z;
+      if (dx * dx + dz * dz <= s.halfW * s.halfW && s.yOffset > maxOff) {
+        maxOff = s.yOffset;
+      }
+    }
+    return maxOff;
+  };
+
   return {
     group,
+    getSurfaceOffset,
     dispose: () => {
       for (const g of geometries) g.dispose();
       Object.values(mats).forEach((m) => m.dispose());

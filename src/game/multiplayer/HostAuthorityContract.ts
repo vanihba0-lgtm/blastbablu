@@ -9,7 +9,7 @@ import {
 /**
  * Pure host-authoritative state validation rules.
  * Guarantees:
- * - Minimum 2 players, maximum 10 players per match
+ * - Minimum 2 players, maximum 12 players per match
  * - No duplicate character reservations in a room
  * - No duplicate Kittu kill credit (1 HP per Kittu)
  * - Only the host transitions the match to completed and computes winners/ties

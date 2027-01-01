@@ -21,6 +21,8 @@ export interface IslandWorldBundle {
   oceanMesh: THREE.Mesh;
   collisionWorld: CollisionWorld;
   sampleGroundHeight: (x: number, z: number) => number;
+  sampleWalkableHeight: (x: number, z: number) => number;
+  setQuality: (quality: 'low' | 'medium' | 'high') => void;
   update: (timeSec: number) => void;
   dispose: () => void;
 }
@@ -103,11 +105,35 @@ export function createIslandWorld(): IslandWorldBundle {
     }
   };
 
+  const industrialDistrict = ISLAND_DISTRICTS.find((d) => d.id === 'old_industrial')!;
+  const collegeBaseY = sampleIslandHeight(0, 0);
+  const industrialBaseY = sampleIslandHeight(industrialDistrict.centerX, industrialDistrict.centerZ);
+
+  // Exact top-of-surface query including paved roads, MVSR courtyard (+0.12), and industrial yard (+0.15)
+  // so character soles sit flush on TOP of roads/pads instead of sinking underneath them.
+  const sampleWalkableHeight = (x: number, z: number): number => {
+    let h = sampleIslandHeight(x, z);
+    const roadOff = roads.getSurfaceOffset(x, z);
+    if (roadOff > 0) h += roadOff;
+    if (Math.abs(x) <= 33 && z >= -27 && z <= 35) {
+      h = Math.max(h, collegeBaseY + 0.12);
+    }
+    if (
+      Math.abs(x - industrialDistrict.centerX) <= 28 &&
+      Math.abs(z - industrialDistrict.centerZ) <= 24
+    ) {
+      h = Math.max(h, industrialBaseY + 0.15);
+    }
+    return h;
+  };
+
   return {
     group,
     oceanMesh: terrain.oceanMesh,
     collisionWorld,
     sampleGroundHeight: sampleIslandHeight,
+    sampleWalkableHeight,
+    setQuality: (quality) => vegetation.setQuality(quality),
     update,
     dispose: () => {
       terrain.dispose();

@@ -64,7 +64,7 @@ export function DistributionPortalScreen({
         {tab === 'home' && (
           <>
             <section className="portal-hero">
-              <span className="portal-kicker">BATTLEWORLD · 2–10 PLAYER SURVIVAL</span>
+              <span className="portal-kicker">BATTLEWORLD · 2–12 PLAYER SURVIVAL</span>
               <h1>ONE GAME. THREE WAYS TO PLAY.</h1>
               <p className="portal-lead">
                 Drop into Battleworld with your friends. Fight off the Kittu invasion using
@@ -173,7 +173,7 @@ export function DistributionPortalScreen({
           <section className="portal-about">
             <h2>About BLAST BABLU!</h2>
             <p>
-              <strong>BLAST BABLU!</strong> is an original 2-to-10-player multiplayer 3D
+              <strong>BLAST BABLU!</strong> is an original 2-to-12-player multiplayer 3D
               survival game set on <strong>Battleworld</strong>, where an alien species called{' '}
               <strong>Kittu</strong> invades speaking only the word <em>&ldquo;Bablu&rdquo;</em>.
             </p>

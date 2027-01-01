@@ -17,6 +17,7 @@ import { CharacterFactory, type CharacterInstance } from '../characters/factory/
 import { createArbhitGltfInstance, type ArbhitGltfInstance } from '../characters/loaders/ArbhitGltfLoader';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type CameraViewMode = 'close' | 'wide';
 
 export interface ArenaHudSnapshot {
   ammo: number;
@@ -32,6 +33,7 @@ export interface ArenaHudSnapshot {
   nearInteractable: boolean;
   remotePlayerCount: number;
   localCharacterModel: 'arbhit_rigged' | 'capsule';
+  cameraMode: CameraViewMode;
 }
 
 export interface ArenaEngineOptions {
@@ -76,6 +78,7 @@ export class ArenaEngine {
   private wasGrounded = true;
   private landTimer = 0;
   private disposed = false;
+  private cameraMode: CameraViewMode = 'close';
   private muzzleFlash: THREE.Mesh;
   private interactBeacon: THREE.Mesh;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -102,7 +105,7 @@ export class ArenaEngine {
       spawnX: PLAYER_SPAWN_POINT.x,
       spawnZ: PLAYER_SPAWN_POINT.z,
       minGroundY: WORLD_CONFIG.seaLevel + 0.05,
-      getGroundHeight: sampleIslandHeight,
+      getGroundHeight: (x, z) => this.islandWorld.sampleWalkableHeight(x, z),
       resolveCollision: (x, y, z, radius, height) => {
         const stat = this.islandWorld.collisionWorld.resolveStaticCollisions(x, y, z, radius, height);
         const remotes = Array.from(this.remoteAvatars.values()).map((a) => ({
@@ -135,9 +138,9 @@ export class ArenaEngine {
     this.scene.fog = new THREE.FogExp2('#9ec2d6', 0.0021);
 
     this.camera = new THREE.PerspectiveCamera(
-      58,
+      56,
       Math.max(this.container.clientWidth, 1) / Math.max(this.container.clientHeight, 1),
-      0.2,
+      0.18,
       1050,
     );
 
@@ -257,6 +260,7 @@ export class ArenaEngine {
    */
   setQuality(quality: GraphicsQuality): void {
     const dpr = window.devicePixelRatio || 1;
+    this.islandWorld.setQuality(quality);
     if (quality === 'low') {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
@@ -277,6 +281,25 @@ export class ArenaEngine {
       this.sunLight.shadow.map = null;
     }
     this.handleResize();
+  }
+
+  setCameraMode(mode: CameraViewMode): void {
+    this.cameraMode = mode;
+    const targetFov = mode === 'close' ? 56 : 61;
+    if (this.camera.fov !== targetFov) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  toggleCameraMode(): CameraViewMode {
+    const next: CameraViewMode = this.cameraMode === 'close' ? 'wide' : 'close';
+    this.setCameraMode(next);
+    return next;
+  }
+
+  getCameraMode(): CameraViewMode {
+    return this.cameraMode;
   }
 
   resetPlayer(): void {
@@ -384,18 +407,47 @@ export class ArenaEngine {
   };
 
   private updateCamera(state: Readonly<PlayerStateSnapshot>): void {
-    const dist = state.aiming ? 3.2 : 5.6;
-    const height = state.aiming ? 1.85 : 2.35;
+    const isClose = this.cameraMode === 'close';
+    const baseDist = isClose
+      ? state.aiming ? 2.05 : 3.25
+      : state.aiming ? 3.1 : 5.25;
+    const heightOffset = isClose
+      ? state.aiming ? 1.56 : 1.72
+      : state.aiming ? 1.82 : 2.28;
     const targetX = state.x;
-    const targetY = state.y + 1.35;
+    const targetY = state.y + (isClose ? 1.28 : 1.35);
     const targetZ = state.z;
 
-    const camX = targetX + Math.sin(state.yaw) * Math.cos(state.pitch) * dist;
-    const camZ = targetZ + Math.cos(state.yaw) * Math.cos(state.pitch) * dist;
-    const camGround = Math.max(WORLD_CONFIG.seaLevel + 0.4, sampleIslandHeight(camX, camZ));
-    const camY = Math.max(camGround + 0.78, targetY + Math.sin(state.pitch) * dist + (height - 1.35) * 0.35);
+    const dirX = Math.sin(state.yaw) * Math.cos(state.pitch);
+    const dirZ = Math.cos(state.yaw) * Math.cos(state.pitch);
+    const dirY = Math.sin(state.pitch);
 
-    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.25);
+    // Collision-aware camera pullback: test 3 intermediate points so walls don't hide the character
+    let resolvedDist = baseDist;
+    for (const frac of [0.38, 0.68, 1.0]) {
+      const testD = baseDist * frac;
+      const tx = targetX + dirX * testD;
+      const tz = targetZ + dirZ * testD;
+      const ty = targetY + dirY * testD + (heightOffset - 1.3) * 0.35;
+      const hit = this.islandWorld.collisionWorld.resolveStaticCollisions(tx, ty - 0.25, tz, 0.28, 0.5);
+      if (hit.collided) {
+        resolvedDist = Math.max(1.25, testD - 0.35);
+        break;
+      }
+    }
+
+    const camX = targetX + dirX * resolvedDist;
+    const camZ = targetZ + dirZ * resolvedDist;
+    const camGround = Math.max(
+      WORLD_CONFIG.seaLevel + 0.4,
+      this.islandWorld.sampleWalkableHeight(camX, camZ),
+    );
+    const camY = Math.max(
+      camGround + 0.62,
+      targetY + dirY * resolvedDist + (heightOffset - 1.3) * 0.35,
+    );
+
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.28);
     this.camera.lookAt(targetX, targetY, targetZ);
   }
 
@@ -537,6 +589,7 @@ export class ArenaEngine {
         nearInteractable,
         remotePlayerCount: this.remoteAvatars.size,
         localCharacterModel: this.localCharacterModel,
+        cameraMode: this.cameraMode,
       });
     }
 
