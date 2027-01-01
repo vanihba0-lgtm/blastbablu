@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CinematicIntro } from '../components/pregame/CinematicIntro';
 import { IslandBackdrop } from '../components/pregame/IslandBackdrop';
 import { ROSTER_SLOTS } from '../game/characters/definitions/CharacterRegistry';
 import {
@@ -79,6 +80,7 @@ export function PreGameLauncher({
   onTabChange,
 }: PreGameLauncherProps) {
   const [tab, setTab] = useState<PreGameTab>(initialTab);
+  const [showIntro, setShowIntro] = useState(true);
   const [prefs, setPrefs] = useState<PreGamePreferences>(() => loadPreGamePreferences());
   const [busy, setBusy] = useState(false);
   const [loadingRooms, setLoadingRooms] = useState(false);
@@ -169,6 +171,13 @@ export function PreGameLauncher({
 
   return (
     <div className="bb-shell">
+      {showIntro && (
+        <CinematicIntro
+          enabledSound={prefs.introSound}
+          reducedMotion={prefs.reducedMotion}
+          onComplete={() => setShowIntro(false)}
+        />
+      )}
       <IslandBackdrop
         reducedMotion={prefs.reducedMotion}
         ambientParticles={prefs.ambientParticles}
@@ -230,26 +239,32 @@ export function PreGameLauncher({
                   BLAST <span className="accent">BABLU!</span>
                 </h1>
                 <p className="bb-lead">
-                  A normal day at MVSR Engineering College turns chaotic when an alien ship crashes
-                  beyond the hills. Squad up with friends, explore the island, and hunt the Kittu
-                  invasion—speaking only &ldquo;Bablu&rdquo;.
+                  The island is yours. The hunt is on. Squad up with friends at MVSR Engineering
+                  College and chase down the Kittu invasion across BATTLEWORLD.
                 </p>
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="bb-btn primary"
-                    onClick={() => switchTab('browser')}
-                  >
-                    ENTER SERVER BROWSER
-                  </button>
-                  <button
-                    type="button"
-                    className="bb-btn"
-                    onClick={onEnterMatch}
-                  >
-                    EXPLORE ISLAND (SOLO)
-                  </button>
-                </div>
+                {platform.primaryInputMode === 'mobile' ? (
+                  <div className="bb-banner" style={{ maxWidth: 460 }}>
+                    Mobile browser gameplay is not offered. Download the dedicated Android app when
+                    released (online + offline modes).
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="bb-btn primary"
+                      onClick={() => switchTab('browser')}
+                    >
+                      ENTER SERVER BROWSER
+                    </button>
+                    <button
+                      type="button"
+                      className="bb-btn"
+                      onClick={onEnterMatch}
+                    >
+                      EXPLORE ISLAND (SOLO)
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="bb-menu-actions">
@@ -376,8 +391,7 @@ export function PreGameLauncher({
                 <div className="bb-empty">
                   <h3>NO ACTIVE OPERATIONS</h3>
                   <p>
-                    No live public rooms are currently open on the signalling server. Start a real
-                    session now and friends will see it here automatically.
+                    THE BATTLEFIELD IS QUIET. CREATE A ROOM AND CALL YOUR CREW.
                   </p>
                   <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                     <button
@@ -694,6 +708,21 @@ export function PreGameLauncher({
                         aria-checked={prefs.ambientParticles}
                         className={`bb-toggle ${prefs.ambientParticles ? 'on' : ''}`}
                         onClick={() => updatePrefs({ ambientParticles: !prefs.ambientParticles })}
+                      />
+                    </div>
+                    <div className="bb-kv-row">
+                      <div>
+                        <strong>Intro Audio Cue</strong>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--bb-muted)' }}>
+                          Allow subtle synth pulse during intro (subject to browser autoplay rules)
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={prefs.introSound}
+                        className={`bb-toggle ${prefs.introSound ? 'on' : ''}`}
+                        onClick={() => updatePrefs({ introSound: !prefs.introSound })}
                       />
                     </div>
                   </div>

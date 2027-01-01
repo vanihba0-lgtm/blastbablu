@@ -3,6 +3,7 @@ export interface PreGamePreferences {
   selectedCharacterId: string;
   reducedMotion: boolean;
   ambientParticles: boolean;
+  introSound: boolean;
 }
 
 const STORAGE_KEY = 'blast_bablu_pregame_prefs_v1';
@@ -12,6 +13,7 @@ export const DEFAULT_PREGAME_PREFERENCES: PreGamePreferences = {
   selectedCharacterId: 'PLAYER_001',
   reducedMotion: false,
   ambientParticles: true,
+  introSound: true,
 };
 
 export function loadPreGamePreferences(): PreGamePreferences {
@@ -31,6 +33,7 @@ export function loadPreGamePreferences(): PreGamePreferences {
       reducedMotion: Boolean(parsed.reducedMotion),
       ambientParticles:
         typeof parsed.ambientParticles === 'boolean' ? parsed.ambientParticles : true,
+      introSound: typeof parsed.introSound === 'boolean' ? parsed.introSound : true,
     };
   } catch {
     return { ...DEFAULT_PREGAME_PREFERENCES };

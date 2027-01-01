@@ -5,18 +5,19 @@ export interface IslandBackdropProps {
   ambientParticles?: boolean;
 }
 
-const SPORE_SEEDS = Array.from({ length: 18 }, (_, i) => ({
+const SPORE_SEEDS = Array.from({ length: 22 }, (_, i) => ({
   id: i,
-  left: `${(i * 17 + 7) % 94}%`,
-  top: `${(i * 23 + 11) % 86}%`,
+  left: `${(i * 17 + 7) % 95}%`,
+  top: `${(i * 23 + 11) % 88}%`,
   size: 2 + (i % 3),
-  delay: `${(i * 0.65).toFixed(2)}s`,
-  duration: `${(7 + (i % 5) * 1.8).toFixed(1)}s`,
+  delay: `${(i * 0.55).toFixed(2)}s`,
+  duration: `${(7 + (i % 5) * 1.9).toFixed(1)}s`,
+  color: i % 3 === 0 ? 'rgba(86, 217, 255, 0.55)' : i % 3 === 1 ? 'rgba(116, 87, 255, 0.5)' : 'rgba(50, 107, 255, 0.45)',
 }));
 
 /**
- * Lightweight full-bleed tropical island atmosphere for all pre-game screens.
- * Uses pure CSS/SVG layers with gentle cursor parallax (no heavy 3D scene load).
+ * Full-bleed OBSIDIAN / ELECTRIC / COSMIC atmospheric backdrop.
+ * Lightweight CSS/SVG parallax layers with zero heavy 3D scene load.
  */
 export function IslandBackdrop({
   reducedMotion = false,
@@ -25,9 +26,7 @@ export function IslandBackdrop({
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    if (reducedMotion) {
-      return;
-    }
+    if (reducedMotion) return;
     const onMove = (e: PointerEvent) => {
       const nx = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
       const ny = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
@@ -37,13 +36,22 @@ export function IslandBackdrop({
     return () => window.removeEventListener('pointermove', onMove);
   }, [reducedMotion]);
 
-  const tx = reducedMotion ? 0 : parallax.x * -12;
-  const ty = reducedMotion ? 0 : parallax.y * -6;
+  const tx = reducedMotion ? 0 : parallax.x * -14;
+  const ty = reducedMotion ? 0 : parallax.y * -7;
+  const orbX = reducedMotion ? 0 : parallax.x * 24;
+  const orbY = reducedMotion ? 0 : parallax.y * 16;
 
   return (
     <div className="bb-backdrop" aria-hidden="true">
-      <div className="bb-sky-glow" />
-      <div className="bb-horizon-haze" />
+      <div
+        className="bb-nebula-cobalt"
+        style={{ transform: `translate3d(${orbX}px, ${orbY}px, 0)` }}
+      />
+      <div
+        className="bb-nebula-violet"
+        style={{ transform: `translate3d(${-orbX * 0.7}px, ${-orbY * 0.7}px, 0)` }}
+      />
+      <div className="bb-grid-horizon" />
 
       <svg
         className="bb-island-layer"
@@ -52,19 +60,20 @@ export function IslandBackdrop({
         style={{ transform: `translate3d(${tx}px, ${ty}px, 0)` }}
       >
         <path
-          d="M0,420 L0,295 Q160,250 320,275 T660,248 Q840,210 1010,255 T1310,235 Q1380,220 1440,260 L1440,420 Z"
-          fill="#0f1d21"
-          opacity="0.72"
+          d="M0,420 L0,292 Q160,248 320,275 T660,246 Q840,208 1010,254 T1310,235 Q1380,220 1440,260 L1440,420 Z"
+          fill="#0B1122"
+          opacity="0.78"
         />
         <path
-          d="M0,420 L0,330 Q210,295 430,322 T890,298 Q1090,280 1250,318 T1440,304 L1440,420 Z"
-          fill="#0c171b"
-          opacity="0.92"
+          d="M0,420 L0,332 Q210,294 430,322 T890,298 Q1090,280 1250,318 T1440,304 L1440,420 Z"
+          fill="#070B16"
+          opacity="0.96"
         />
-        {/* Subtle MVSR campus & distant crash ridge silhouette */}
-        <rect x="650" y="232" width="48" height="22" fill="#0d1b1f" />
-        <rect x="664" y="224" width="20" height="8" fill="#0d1b1f" />
-        <circle cx="990" cy="242" r="4" fill="#4ee6a8" opacity="0.55" />
+        {/* Subtle MVSR campus & distant anomaly beacon silhouette */}
+        <rect x="648" y="232" width="52" height="22" fill="#0A1020" />
+        <rect x="664" y="223" width="20" height="9" fill="#0A1020" />
+        <circle cx="990" cy="242" r="4.5" fill="#56D9FF" opacity="0.65" />
+        <circle cx="990" cy="242" r="14" fill="#326BFF" opacity="0.16" />
       </svg>
 
       {ambientParticles && !reducedMotion && (
@@ -78,6 +87,8 @@ export function IslandBackdrop({
                 top: s.top,
                 width: s.size,
                 height: s.size,
+                background: s.color,
+                boxShadow: `0 0 8px ${s.color}`,
                 animationDelay: s.delay,
                 animationDuration: s.duration,
               }}
