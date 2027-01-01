@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { GameArenaScreen } from './screens/GameArenaScreen';
 import { CharacterLabScreen } from './screens/CharacterLabScreen';
 import { PreGameLauncher, type PreGameTab } from './screens/PreGameLauncher';
+import { StoryCinematicOverlay } from './components/cinematic/StoryCinematicOverlay';
+import { CLASSROOM_ORIGIN } from './game/cinematic/ClassroomLayout';
+import { type CinematicParticipant } from './game/cinematic/ClassroomSeatingManager';
 import {
   type LobbyFlowState,
   MultiplayerSessionManager,
@@ -14,7 +17,7 @@ import { type PlayerTransformPayload } from './game/multiplayer/NetworkProtocol'
 import { loadPreGamePreferences } from './game/settings/PreGamePreferences';
 import './App.css';
 
-type AppMode = 'pregame' | 'arena' | 'character_lab';
+type AppMode = 'pregame' | 'story_cinematic' | 'arena' | 'character_lab';
 
 function getInitialTab(): PreGameTab {
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/play')) {
@@ -53,7 +56,7 @@ export function App() {
           setFlowState(state);
           setErrorMsg(err ?? null);
           if (state === 'in_match') {
-            setMode('arena');
+            setMode('story_cinematic');
           }
         },
         onRemoteTransforms: (players) => setRemoteTransforms(players),
@@ -95,12 +98,38 @@ export function App() {
     );
   }
 
+  if (mode === 'story_cinematic') {
+    const prefs = loadPreGamePreferences();
+    const participants: CinematicParticipant[] = room?.players?.length
+      ? room.players.map((p) => ({
+          playerId: p.playerId,
+          nickname: p.nickname,
+          characterId: p.characterId,
+        }))
+      : [
+          {
+            playerId: 'LOCAL_SOLO',
+            nickname: prefs.nickname || 'PLAYER',
+            characterId: prefs.selectedCharacterId,
+          },
+        ];
+    return (
+      <StoryCinematicOverlay
+        participants={participants}
+        soundEnabled={prefs.introSound}
+        onComplete={() => setMode('arena')}
+      />
+    );
+  }
+
   if (mode === 'arena') {
     const selectedChar = loadPreGamePreferences().selectedCharacterId;
     return (
       <GameArenaScreen
         session={session}
         localCharacterId={selectedChar}
+        spawnX={CLASSROOM_ORIGIN.x + 2.8}
+        spawnZ={CLASSROOM_ORIGIN.z + 2.2}
         remoteTransforms={remoteTransforms}
         onBackToLobby={() => navigate('pregame', 'browser')}
         onOpenCharacterLab={() => navigate('character_lab')}
@@ -116,7 +145,7 @@ export function App() {
       discoveredRooms={discoveredRooms}
       flowState={flowState}
       errorMessage={errorMsg}
-      onEnterMatch={() => navigate('arena')}
+      onEnterMatch={() => setMode('story_cinematic')}
       onOpenCharacterLab={() => navigate('character_lab')}
       onTabChange={(t) => {
         setInitialTab(t);

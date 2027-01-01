@@ -47,6 +47,8 @@ export interface ArenaEngineOptions {
   container: HTMLElement;
   inputManager: InputManager;
   localCharacterId?: string;
+  spawnX?: number;
+  spawnZ?: number;
   onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
   onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
 }
@@ -114,8 +116,8 @@ export class ArenaEngine {
     this.controller = new PlayerController({
       ...DEFAULT_PLAYER_MOVEMENT_CONFIG,
       arenaHalfSize: WORLD_CONFIG.playableHalfSize,
-      spawnX: PLAYER_SPAWN_POINT.x,
-      spawnZ: PLAYER_SPAWN_POINT.z,
+      spawnX: options.spawnX ?? PLAYER_SPAWN_POINT.x,
+      spawnZ: options.spawnZ ?? PLAYER_SPAWN_POINT.z,
       minGroundY: WORLD_CONFIG.seaLevel + 0.05,
       getGroundHeight: (x, z) => this.islandWorld.sampleWalkableHeight(x, z),
       resolveCollision: (x, y, z, radius, height) => {

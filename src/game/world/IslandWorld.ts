@@ -6,6 +6,7 @@ import { createEnvironmentProps } from './EnvironmentPropsBuilder';
 import { createRoadNetwork } from './RoadBuilder';
 import { createTerrainAndOcean, sampleIslandHeight } from './TerrainBuilder';
 import { createIslandVegetation } from './VegetationBuilder';
+import { CLASSROOM_ORIGIN } from '../cinematic/ClassroomLayout';
 import {
   createSeededRandom,
   getDistrictAt,
@@ -120,6 +121,12 @@ export function createIslandWorld(): IslandWorldBundle {
     if (roadOff > 0) h += roadOff;
     if (Math.abs(x) <= 33 && z >= -27 && z <= 35) {
       h = Math.max(h, collegeBaseY + 0.12);
+    }
+    if (
+      Math.abs(x - CLASSROOM_ORIGIN.x) <= CLASSROOM_ORIGIN.width / 2 &&
+      Math.abs(z - CLASSROOM_ORIGIN.z) <= CLASSROOM_ORIGIN.depth / 2
+    ) {
+      h = Math.max(h, collegeBaseY + 0.24);
     }
     if (
       Math.abs(x - industrialDistrict.centerX) <= 28 &&

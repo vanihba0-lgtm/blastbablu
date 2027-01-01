@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createWorldTextures } from './WorldTextures';
+import { CLASSROOM_ORIGIN, CLASSROOM_SEATS } from '../cinematic/ClassroomLayout';
 
 function createSignTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -298,77 +299,115 @@ export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
     }
   }
 
-  // 4. Prepared Corner Classroom Wing (north-west facing the Spaceship Crash Zone)
-  // Built with open doorway, tiled floor, desks, chairs, teacher podium, blackboard, and window bay.
+  // 4. Proper Playable MVSR Classroom (north windows aligned directly toward Crash Zone -34, -84)
+  // Uses shared CLASSROOM_ORIGIN & CLASSROOM_SEATS constants for exact cinematic & spawn alignment.
   const roomGroup = new THREE.Group();
   roomGroup.name = 'mvsr_prepared_classroom';
-  roomGroup.position.set(-22, baseY, 10);
+  roomGroup.position.set(CLASSROOM_ORIGIN.x, baseY, CLASSROOM_ORIGIN.z);
 
-  const rFloor = new THREE.Mesh(track(new THREE.BoxGeometry(11, 0.24, 9)), concreteMat);
+  const rw = CLASSROOM_ORIGIN.width;
+  const rd = CLASSROOM_ORIGIN.depth;
+  const rh = CLASSROOM_ORIGIN.height;
+
+  const rFloor = new THREE.Mesh(track(new THREE.BoxGeometry(rw, 0.24, rd)), concreteMat);
   rFloor.position.set(0, 0.12, 0);
   rFloor.receiveShadow = true;
   roomGroup.add(rFloor);
 
-  // Back wall (south) with open walkable doorway between x=+1.7 and x=+3.7
-  const backW1 = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 3.8, 0.35)), creamMat);
-  backW1.position.set(-1.9, 1.9, 4.3);
+  // Back wall (south) with wide open walkable doorway (x = +2.25..+4.55)
+  const backW1 = new THREE.Mesh(track(new THREE.BoxGeometry(9.2, rh, 0.35)), creamMat);
+  backW1.position.set(-2.4, rh / 2, rd / 2 - 0.18);
+  backW1.castShadow = true;
   roomGroup.add(backW1);
-  collision?.addBox('mvsr_class_south_l', -22 - 1.9, 10 + 4.3, 7.2, 0.35, baseY, baseY + 3.8);
+  collision?.addBox('mvsr_class_south_l', CLASSROOM_ORIGIN.x - 2.4, CLASSROOM_ORIGIN.z + rd / 2 - 0.18, 9.2, 0.35, baseY, baseY + rh);
 
-  const backW2 = new THREE.Mesh(track(new THREE.BoxGeometry(1.8, 3.8, 0.35)), creamMat);
-  backW2.position.set(4.6, 1.9, 4.3);
+  const backW2 = new THREE.Mesh(track(new THREE.BoxGeometry(2.4, rh, 0.35)), creamMat);
+  backW2.position.set(5.8, rh / 2, rd / 2 - 0.18);
   roomGroup.add(backW2);
-  collision?.addBox('mvsr_class_south_r', -22 + 4.6, 10 + 4.3, 1.8, 0.35, baseY, baseY + 3.8);
+  collision?.addBox('mvsr_class_south_r', CLASSROOM_ORIGIN.x + 5.8, CLASSROOM_ORIGIN.z + rd / 2 - 0.18, 2.4, 0.35, baseY, baseY + rh);
 
-  // East wall with blackboard
-  const eastW = new THREE.Mesh(track(new THREE.BoxGeometry(0.35, 3.8, 9)), creamMat);
-  eastW.position.set(5.35, 1.9, 0);
+  // West rear wall with small rear pillar
+  const westW = new THREE.Mesh(track(new THREE.BoxGeometry(0.35, rh, rd)), creamMat);
+  westW.position.set(-rw / 2 + 0.18, rh / 2, 0);
+  roomGroup.add(westW);
+  collision?.addBox('mvsr_class_west', CLASSROOM_ORIGIN.x - rw / 2 + 0.18, CLASSROOM_ORIGIN.z, 0.35, rd, baseY, baseY + rh);
+
+  // East wall with blackboard & teaching platform
+  const eastW = new THREE.Mesh(track(new THREE.BoxGeometry(0.35, rh, rd)), creamMat);
+  eastW.position.set(rw / 2 - 0.18, rh / 2, 0);
   roomGroup.add(eastW);
-  collision?.addBox('mvsr_class_east', -22 + 5.35, 10, 0.35, 9, baseY, baseY + 3.8);
+  collision?.addBox('mvsr_class_east', CLASSROOM_ORIGIN.x + rw / 2 - 0.18, CLASSROOM_ORIGIN.z, 0.35, rd, baseY, baseY + rh);
 
-  const board = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 1.5, 4.4)), boardMat);
-  board.position.set(5.1, 2.0, 0);
+  const board = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 1.65, 5.2)), boardMat);
+  board.position.set(rw / 2 - 0.42, 2.15, 0);
   roomGroup.add(board);
 
-  // North & West walls with large glazed windows facing the distant Crash Zone (-48, -148)
-  const northLow = new THREE.Mesh(track(new THREE.BoxGeometry(11, 1.1, 0.35)), creamMat);
-  northLow.position.set(0, 0.55, -4.3);
+  // North wall with large glazed windows facing directly toward the relocated Crash Zone (-34, -84)
+  const northLow = new THREE.Mesh(track(new THREE.BoxGeometry(rw, 1.05, 0.35)), creamMat);
+  northLow.position.set(0, 0.525, -rd / 2 + 0.18);
   roomGroup.add(northLow);
-  collision?.addBox('mvsr_class_north', -22, 10 - 4.3, 11, 0.35, baseY, baseY + 3.8);
+  const northTop = new THREE.Mesh(track(new THREE.BoxGeometry(rw, 0.72, 0.35)), creamMat);
+  northTop.position.set(0, rh - 0.36, -rd / 2 + 0.18);
+  roomGroup.add(northTop);
+  collision?.addBox('mvsr_class_north', CLASSROOM_ORIGIN.x, CLASSROOM_ORIGIN.z - rd / 2 + 0.18, rw, 0.35, baseY, baseY + rh);
 
-  const northGlass = new THREE.Mesh(track(new THREE.BoxGeometry(9.6, 1.9, 0.12)), glassMat);
-  northGlass.position.set(0, 2.05, -4.3);
+  const northGlass = new THREE.Mesh(track(new THREE.BoxGeometry(rw - 1.2, 2.32, 0.12)), glassMat);
+  northGlass.position.set(0, 2.21, -rd / 2 + 0.18);
   roomGroup.add(northGlass);
 
-  // Ceiling light fixture
-  const lightBar = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.12, 0.35)), lampGlowMat);
-  lightBar.position.set(0, 3.62, 0);
-  roomGroup.add(lightBar);
+  // Ceiling tube lights & static fan hubs
+  for (const lz of [-2.2, 2.2]) {
+    const lightBar = new THREE.Mesh(track(new THREE.BoxGeometry(3.4, 0.1, 0.32)), lampGlowMat);
+    lightBar.position.set(0, rh - 0.18, lz);
+    roomGroup.add(lightBar);
+  }
+  const fanHubGeo = track(new THREE.CylinderGeometry(0.18, 0.18, 0.18, 10));
+  const fanBladeGeo = track(new THREE.BoxGeometry(1.4, 0.04, 0.16));
+  for (const fx of [-2.4, 2.4]) {
+    const hub = new THREE.Mesh(fanHubGeo, darkTrimMat);
+    hub.position.set(fx, rh - 0.42, 0);
+    roomGroup.add(hub);
+    for (let b = 0; b < 3; b++) {
+      const blade = new THREE.Mesh(fanBladeGeo, darkTrimMat);
+      blade.position.set(fx, rh - 0.46, 0);
+      blade.rotation.y = (b / 3) * Math.PI * 2;
+      roomGroup.add(blade);
+    }
+  }
 
-  const roof = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 0.4, 9.6)), terracottaMat);
-  roof.position.set(0, 3.9, 0);
+  // Terracotta roof slab
+  const roof = new THREE.Mesh(track(new THREE.BoxGeometry(rw + 0.8, 0.42, rd + 0.8)), terracottaMat);
+  roof.position.set(0, rh + 0.21, 0);
   roof.castShadow = true;
   roomGroup.add(roof);
 
-  // Teacher's desk
-  const tDesk = new THREE.Mesh(track(new THREE.BoxGeometry(1.1, 0.85, 2.2)), woodMat);
-  tDesk.position.set(3.2, 0.54, 0);
+  // Teacher's podium desk (solid collider)
+  const tDesk = new THREE.Mesh(track(new THREE.BoxGeometry(1.1, 0.88, 2.4)), woodMat);
+  tDesk.position.set(4.5, 0.56, 0);
+  tDesk.castShadow = true;
   roomGroup.add(tDesk);
+  collision?.addBox('mvsr_teacher_desk', CLASSROOM_ORIGIN.x + 4.5, CLASSROOM_ORIGIN.z, 1.1, 2.4, baseY, baseY + 1.0);
 
-  // Student desks & chairs (3 rows x 3 columns)
-  const deskGeo = track(new THREE.BoxGeometry(0.75, 0.72, 1.65));
-  const chairGeo = track(new THREE.BoxGeometry(0.45, 0.46, 0.55));
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const dx = 0.6 - row * 2.1;
-      const dz = -2.4 + col * 2.4;
-      const desk = new THREE.Mesh(deskGeo, woodMat);
-      desk.position.set(dx, 0.48, dz);
-      roomGroup.add(desk);
-      const chair = new THREE.Mesh(chairGeo, darkTrimMat);
-      chair.position.set(dx - 0.68, 0.35, dz);
-      roomGroup.add(chair);
-    }
+  // 16 wooden student desks & chairs mapped to CLASSROOM_SEATS (solid desk colliders)
+  const deskGeo = track(new THREE.BoxGeometry(0.72, 0.72, 1.55));
+  const chairGeo = track(new THREE.BoxGeometry(0.44, 0.45, 0.54));
+  for (const seat of CLASSROOM_SEATS) {
+    const desk = new THREE.Mesh(deskGeo, woodMat);
+    desk.position.set(seat.localX, 0.48, seat.localZ);
+    desk.castShadow = true;
+    roomGroup.add(desk);
+    const chair = new THREE.Mesh(chairGeo, darkTrimMat);
+    chair.position.set(seat.localX - 0.62, 0.35, seat.localZ);
+    roomGroup.add(chair);
+    collision?.addBox(
+      `mvsr_desk_${seat.seatIndex}`,
+      CLASSROOM_ORIGIN.x + seat.localX,
+      CLASSROOM_ORIGIN.z + seat.localZ,
+      0.72,
+      1.55,
+      baseY,
+      baseY + 0.9,
+    );
   }
   group.add(roomGroup);
 

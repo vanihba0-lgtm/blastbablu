@@ -13,6 +13,8 @@ import './GameArenaScreen.css';
 export interface GameArenaScreenProps {
   session?: MultiplayerSessionManager;
   localCharacterId?: string;
+  spawnX?: number;
+  spawnZ?: number;
   remoteTransforms?: PlayerTransformPayload[];
   onBackToLobby?: () => void;
   onOpenCharacterLab?: () => void;
@@ -21,6 +23,8 @@ export interface GameArenaScreenProps {
 export function GameArenaScreen({
   session,
   localCharacterId = 'PLAYER_001',
+  spawnX,
+  spawnZ,
   remoteTransforms,
   onBackToLobby,
   onOpenCharacterLab,
@@ -81,6 +85,8 @@ export function GameArenaScreen({
       container: el,
       inputManager,
       localCharacterId,
+      spawnX,
+      spawnZ,
       onHudUpdate: (snapshot) => {
         setHud(snapshot);
         if (snapshot.districtName && snapshot.districtName !== lastDistrictRef.current) {
@@ -96,7 +102,7 @@ export function GameArenaScreen({
       engine.dispose();
       engineRef.current = null;
     };
-  }, [inputManager, localCharacterId, session]);
+  }, [inputManager, localCharacterId, session, spawnX, spawnZ]);
 
   useEffect(() => {
     if (remoteTransforms) {
