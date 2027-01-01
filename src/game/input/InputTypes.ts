@@ -3,6 +3,7 @@ export type GameAction =
   | 'moveBackward'
   | 'moveLeft'
   | 'moveRight'
+  | 'sprint'
   | 'aim'
   | 'shoot'
   | 'jump'
@@ -39,6 +40,7 @@ export interface KeyBindingMap {
   moveBackward: string[];
   moveLeft: string[];
   moveRight: string[];
+  sprint: string[];
   jump: string[];
   reload: string[];
   interact: string[];
@@ -52,6 +54,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindingMap = {
   moveBackward: ['KeyS', 'ArrowDown'],
   moveLeft: ['KeyA', 'ArrowLeft'],
   moveRight: ['KeyD', 'ArrowRight'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
   jump: ['Space'],
   reload: ['KeyR'],
   interact: ['KeyE'],
@@ -66,8 +69,8 @@ export interface InputSensitivityConfig {
 }
 
 export const DEFAULT_INPUT_SENSITIVITY: InputSensitivityConfig = {
-  mouseSensitivity: 0.0024,
-  touchLookSensitivity: 0.0045,
+  mouseSensitivity: 0.0026,
+  touchLookSensitivity: 0.0115,
 };
 
 export function createEmptyActionRecord(): Record<GameAction, boolean> {
@@ -76,6 +79,7 @@ export function createEmptyActionRecord(): Record<GameAction, boolean> {
     moveBackward: false,
     moveLeft: false,
     moveRight: false,
+    sprint: false,
     aim: false,
     shoot: false,
     jump: false,

@@ -3,6 +3,8 @@ import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { ISLAND_ROADS, type RoadDefinition } from './WorldConfig';
 
+import { createWorldTextures } from './WorldTextures';
+
 function buildRoadRibbon(road: RoadDefinition): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(
     road.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
@@ -60,10 +62,26 @@ export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle
   group.name = 'island_road_network';
 
   const geometries: THREE.BufferGeometry[] = [];
+  const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
   const mats: Record<RoadDefinition['tier'], THREE.MeshStandardMaterial> = {
-    primary: new THREE.MeshStandardMaterial({ color: '#474c54', roughness: 0.92, metalness: 0.02 }),
-    secondary: new THREE.MeshStandardMaterial({ color: '#6b6d68', roughness: 0.95, metalness: 0.02 }),
-    trail: new THREE.MeshStandardMaterial({ color: '#9c7d54', roughness: 0.98, metalness: 0.0 }),
+    primary: new THREE.MeshStandardMaterial({
+      color: textures ? '#a8aeb6' : '#474c54',
+      map: textures?.asphaltMap ?? null,
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+    secondary: new THREE.MeshStandardMaterial({
+      color: textures ? '#c6c9c4' : '#6b6d68',
+      map: textures?.asphaltMap ?? null,
+      roughness: 0.95,
+      metalness: 0.02,
+    }),
+    trail: new THREE.MeshStandardMaterial({
+      color: textures ? '#d4b88d' : '#9c7d54',
+      map: textures?.dirtMap ?? null,
+      roughness: 0.98,
+      metalness: 0.0,
+    }),
   };
 
   const polePositions: Array<{ x: number; y: number; z: number }> = [];
@@ -125,6 +143,7 @@ export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle
       Object.values(mats).forEach((m) => m.dispose());
       poleGeo.dispose();
       poleMat.dispose();
+      textures?.dispose();
     },
   };
 }

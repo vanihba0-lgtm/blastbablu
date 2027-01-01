@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 export interface CinematicIntroProps {
   enabledSound: boolean;
   reducedMotion: boolean;
+  targetSelector?: string;
+  onTransitionStart?: () => void;
   onComplete: () => void;
 }
 
@@ -18,7 +20,9 @@ const SPARK_SEEDS = Array.from({ length: 24 }, (_, i) => ({
 
 function tryPlayIntroPulse(): void {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') {
@@ -47,25 +51,45 @@ function tryPlayIntroPulse(): void {
 }
 
 /**
- * Full-screen cinematic title introduction.
- * Plays on EVERY fresh site opening (never persisted/suppressed in localStorage).
- * Does NOT replay on internal tab navigation.
+ * Full-screen cinematic title introduction with seamless FLIP shared-element
+ * logo transformation into the exact home-screen BLAST BABLU! logo position.
+ * Plays on every fresh site opening (never suppressed in localStorage).
  */
 export function CinematicIntro({
   enabledSound,
   reducedMotion,
+  targetSelector = '[data-bb-home-logo]',
+  onTransitionStart,
   onComplete,
 }: CinematicIntroProps) {
-  const [stage, setStage] = useState<'dark' | 'emerge' | 'reveal' | 'impact' | 'exit'>('dark');
+  const [stage, setStage] = useState<'dark' | 'emerge' | 'reveal' | 'impact' | 'dock'>('dark');
+  const [dockTransform, setDockTransform] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
   const finishedRef = useRef(false);
 
-  const triggerExit = () => {
+  const beginDock = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    setStage('exit');
+    onTransitionStart?.();
+
+    const sourceEl = titleRef.current;
+    const targetEl = document.querySelector(targetSelector) as HTMLElement | null;
+
+    if (!reducedMotion && sourceEl && targetEl) {
+      const s = sourceEl.getBoundingClientRect();
+      const t = targetEl.getBoundingClientRect();
+      if (s.width > 0 && t.width > 0) {
+        const dx = t.left + t.width / 2 - (s.left + s.width / 2);
+        const dy = t.top + t.height / 2 - (s.top + s.height / 2);
+        const scale = Math.max(0.18, Math.min(1.5, t.height / s.height));
+        setDockTransform(`translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`);
+      }
+    }
+
+    setStage('dock');
     window.setTimeout(() => {
       onComplete();
-    }, reducedMotion ? 160 : 620);
+    }, reducedMotion ? 180 : 1120);
   };
 
   useEffect(() => {
@@ -75,7 +99,7 @@ export function CinematicIntro({
 
     if (reducedMotion) {
       const t1 = window.setTimeout(() => setStage('reveal'), 60);
-      const t2 = window.setTimeout(triggerExit, 950);
+      const t2 = window.setTimeout(() => beginDock(), 900);
       return () => {
         window.clearTimeout(t1);
         window.clearTimeout(t2);
@@ -85,13 +109,13 @@ export function CinematicIntro({
     const tEmerge = window.setTimeout(() => setStage('emerge'), 260);
     const tReveal = window.setTimeout(() => setStage('reveal'), 920);
     const tImpact = window.setTimeout(() => setStage('impact'), 2350);
-    const tExit = window.setTimeout(() => triggerExit(), 3350);
+    const tDock = window.setTimeout(() => beginDock(), 3250);
 
     return () => {
       window.clearTimeout(tEmerge);
       window.clearTimeout(tReveal);
       window.clearTimeout(tImpact);
-      window.clearTimeout(tExit);
+      window.clearTimeout(tDock);
     };
     // Run exactly once on fresh mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,36 +127,42 @@ export function CinematicIntro({
       role="dialog"
       aria-label="BLAST BABLU! Introduction"
     >
-      <div className="bb-intro-aura" aria-hidden="true" />
-
-      {!reducedMotion && (
-        <div className="bb-intro-sparks" aria-hidden="true">
-          {SPARK_SEEDS.map((s) => (
-            <span
-              key={s.id}
-              className="bb-intro-spark"
-              style={{
-                left: s.left,
-                top: s.top,
-                width: s.size,
-                height: s.size,
-                background: s.hue,
-                boxShadow: `0 0 10px ${s.hue}`,
-                animationDelay: s.delay,
-              }}
-            />
-          ))}
-        </div>
-      )}
+      <div className="bb-intro-bg" aria-hidden="true">
+        <div className="bb-intro-aura" />
+        {!reducedMotion && (
+          <div className="bb-intro-sparks">
+            {SPARK_SEEDS.map((s) => (
+              <span
+                key={s.id}
+                className="bb-intro-spark"
+                style={{
+                  left: s.left,
+                  top: s.top,
+                  width: s.size,
+                  height: s.size,
+                  background: s.hue,
+                  boxShadow: `0 0 10px ${s.hue}`,
+                  animationDelay: s.delay,
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="bb-intro-center">
         <span className="bb-intro-kicker">BATTLEWORLD</span>
-        <h1 className="bb-intro-title" aria-label="BLAST BABLU!">
+        <h1
+          ref={titleRef}
+          className="bb-intro-title"
+          aria-label="BLAST BABLU!"
+          style={dockTransform ? { transform: dockTransform } : undefined}
+        >
           {TITLE_LETTERS.map((ch, idx) => (
             <span
               key={`${ch}-${idx}`}
               className="bb-intro-letter"
-              style={{ transitionDelay: `${idx * 48}ms` }}
+              style={{ transitionDelay: stage === 'dock' ? '0ms' : `${idx * 48}ms` }}
             >
               {ch === ' ' ? '\u00A0' : ch}
             </span>
@@ -142,11 +172,7 @@ export function CinematicIntro({
         <p className="bb-intro-sub">THE ISLAND IS YOURS. THE HUNT IS ON.</p>
       </div>
 
-      <button
-        type="button"
-        className="bb-intro-skip"
-        onClick={triggerExit}
-      >
+      <button type="button" className="bb-intro-skip" onClick={beginDock}>
         SKIP INTRO
       </button>
     </div>

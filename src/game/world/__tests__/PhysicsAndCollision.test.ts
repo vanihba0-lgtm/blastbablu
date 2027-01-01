@@ -122,4 +122,34 @@ describe('CollisionWorld (Static, Doorway, & PvP)', () => {
     const dist = Math.hypot(res.x, res.z);
     expect(dist).toBeGreaterThanOrEqual(0.84);
   });
+
+  it('activates sprint speed multiplier with Shift and prevents tunnelling through thin walls', () => {
+    const input = new InputManager();
+    const cw = new CollisionWorld();
+    // Thin concrete wall at z = -3
+    cw.addBox('thin_wall', 0, -3, 12, 0.35, 0, 4);
+
+    const controller = new PlayerController({
+      ...DEFAULT_PLAYER_MOVEMENT_CONFIG,
+      arenaHalfSize: 50,
+      spawnX: 0,
+      spawnZ: 0,
+      resolveCollision: (x, y, z, r, h) => cw.resolveStaticCollisions(x, y, z, r, h),
+    });
+
+    input.setAction('moveForward', true);
+    input.setAction('sprint', true);
+    for (let i = 0; i < 60; i++) {
+      controller.step(input.consumeFrame(), 0.025);
+    }
+
+    const s = controller.getState();
+    expect(s.sprinting).toBe(true);
+    // Must stop safely in front of the thin wall (never tunnel past z = -3)
+    expect(s.z).toBeGreaterThan(-2.9);
+
+    input.setAction('sprint', false);
+    controller.step(input.consumeFrame(), 0.016);
+    expect(controller.getState().sprinting).toBe(false);
+  });
 });

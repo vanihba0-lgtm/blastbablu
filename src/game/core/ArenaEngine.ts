@@ -12,6 +12,8 @@ import {
 } from '../world/IslandWorld';
 
 import { createTropicalSky, type SkySystemBundle } from '../world/SkySystem';
+import { CHARACTER_DEFINITIONS } from '../characters/definitions/CharacterRegistry';
+import { CharacterFactory, type CharacterInstance } from '../characters/factory/CharacterFactory';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -20,6 +22,7 @@ export interface ArenaHudSnapshot {
   maxAmmo: number;
   reloading: boolean;
   aiming: boolean;
+  sprinting: boolean;
   weaponSlot: number;
   grounded: boolean;
   x: number;
@@ -27,11 +30,13 @@ export interface ArenaHudSnapshot {
   districtName: string;
   nearInteractable: boolean;
   remotePlayerCount: number;
+  localCharacterModel: 'arbhit_rigged' | 'capsule';
 }
 
 export interface ArenaEngineOptions {
   container: HTMLElement;
   inputManager: InputManager;
+  localCharacterId?: string;
   onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
   onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
 }
@@ -40,6 +45,8 @@ interface RemoteAvatar {
   group: THREE.Group;
   targetPos: THREE.Vector3;
   targetYaw: number;
+  characterId: string;
+  riggedInstance: CharacterInstance | null;
 }
 
 /**
@@ -61,6 +68,8 @@ export class ArenaEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private playerGroup: THREE.Group;
+  private localCharacter: CharacterInstance | null = null;
+  private localCharacterModel: 'arbhit_rigged' | 'capsule' = 'capsule';
   private muzzleFlash: THREE.Mesh;
   private interactBeacon: THREE.Mesh;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -163,22 +172,37 @@ export class ArenaEngine {
     this.interactBeacon.position.set(PLAYER_SPAWN_POINT.x, beaconY + 1.25, PLAYER_SPAWN_POINT.z - 8);
     this.scene.add(this.interactBeacon);
 
-    // Temporary stylized placeholder avatar (NOT a final character asset)
+    // Use the genuinely rigged, skinned, animated Arbhit humanoid for PLAYER_001.
+    // All other 9 roster characters retain coloured capsules until their models are built.
     this.playerGroup = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
-      new THREE.MeshStandardMaterial({ color: '#4ade80', roughness: 0.55 }),
-    );
-    body.position.y = 0.8;
-    body.castShadow = true;
-    this.playerGroup.add(body);
+    const wantArbhit = (options.localCharacterId ?? 'PLAYER_001') === 'PLAYER_001';
+    if (wantArbhit && CHARACTER_DEFINITIONS.PLAYER_001) {
+      try {
+        const instance = CharacterFactory.create(CHARACTER_DEFINITIONS.PLAYER_001);
+        this.localCharacter = instance;
+        this.localCharacterModel = 'arbhit_rigged';
+        this.playerGroup.add(instance.root);
+      } catch (err) {
+        console.warn('[BLAST BABLU!] Failed to build rigged Arbhit model, falling back to capsule:', err);
+      }
+    }
 
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.16, 0.24),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
-    );
-    visor.position.set(0, 1.32, 0.24);
-    this.playerGroup.add(visor);
+    if (!this.localCharacter) {
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
+        new THREE.MeshStandardMaterial({ color: '#4f8cff', roughness: 0.55 }),
+      );
+      body.position.y = 0.8;
+      body.castShadow = true;
+      this.playerGroup.add(body);
+
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.16, 0.24),
+        new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
+      );
+      visor.position.set(0, 1.32, 0.24);
+      this.playerGroup.add(visor);
+    }
 
     this.muzzleFlash = new THREE.Mesh(
       new THREE.SphereGeometry(0.16, 10, 10),
@@ -242,6 +266,7 @@ export class ArenaEngine {
     const activeIds = new Set(players.map((p) => p.playerId));
     for (const [id, avatar] of this.remoteAvatars.entries()) {
       if (!activeIds.has(id)) {
+        avatar.riggedInstance?.dispose();
         this.scene.remove(avatar.group);
         this.remoteAvatars.delete(id);
       }
@@ -253,23 +278,36 @@ export class ArenaEngine {
       let avatar = this.remoteAvatars.get(p.playerId);
       if (!avatar) {
         const group = new THREE.Group();
-        const body = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
-          new THREE.MeshStandardMaterial({
-            color: palette[idx % palette.length],
-            roughness: 0.55,
-          }),
-        );
-        body.position.y = 0.8;
-        body.castShadow = true;
-        group.add(body);
+        let riggedInstance: CharacterInstance | null = null;
 
-        const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(0.42, 0.16, 0.24),
-          new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
-        );
-        visor.position.set(0, 1.32, 0.24);
-        group.add(visor);
+        if (p.characterId === 'PLAYER_001' && CHARACTER_DEFINITIONS.PLAYER_001) {
+          try {
+            riggedInstance = CharacterFactory.create(CHARACTER_DEFINITIONS.PLAYER_001);
+            group.add(riggedInstance.root);
+          } catch {
+            riggedInstance = null;
+          }
+        }
+
+        if (!riggedInstance) {
+          const body = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
+            new THREE.MeshStandardMaterial({
+              color: palette[idx % palette.length],
+              roughness: 0.55,
+            }),
+          );
+          body.position.y = 0.8;
+          body.castShadow = true;
+          group.add(body);
+
+          const visor = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.16, 0.24),
+            new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.6 }),
+          );
+          visor.position.set(0, 1.32, 0.24);
+          group.add(visor);
+        }
 
         group.position.set(p.x, p.y, p.z);
         this.scene.add(group);
@@ -277,6 +315,8 @@ export class ArenaEngine {
           group,
           targetPos: new THREE.Vector3(p.x, p.y, p.z),
           targetYaw: p.facingYaw,
+          characterId: p.characterId,
+          riggedInstance,
         };
         this.remoteAvatars.set(p.playerId, avatar);
       } else {
@@ -351,14 +391,38 @@ export class ArenaEngine {
     );
     this.playerGroup.position.set(s.x, s.y, s.z);
     this.playerGroup.rotation.y = s.facingYaw;
+
+    // Drive rigged Arbhit locomotion animation state machine from real physics
+    if (this.localCharacter) {
+      const horizSpeed = Math.hypot(s.vx, s.vz);
+      if (!s.grounded) {
+        this.localCharacter.animation.play('jump', 0.12);
+      } else if (s.sprinting && horizSpeed > 1.2) {
+        this.localCharacter.animation.play('run', 0.16);
+      } else if (horizSpeed > 0.35) {
+        this.localCharacter.animation.play('walk', 0.16);
+      } else {
+        this.localCharacter.animation.play('idle', 0.22);
+      }
+      this.localCharacter.animation.update(dt);
+    }
+
     this.updateCamera(s);
 
-    // Smoothly interpolate real remote players
+    // Smoothly interpolate real remote players & drive their animations if rigged
     const lerpFactor = 1 - Math.exp(-12 * dt);
     for (const avatar of this.remoteAvatars.values()) {
+      const moveDelta = avatar.group.position.distanceTo(avatar.targetPos);
       avatar.group.position.lerp(avatar.targetPos, lerpFactor);
       const diff = avatar.targetYaw - avatar.group.rotation.y;
       avatar.group.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * lerpFactor;
+      if (avatar.riggedInstance) {
+        const approxSpeed = dt > 0 ? moveDelta / Math.max(dt, 0.016) : 0;
+        if (approxSpeed > 7.5) avatar.riggedInstance.animation.play('run', 0.16);
+        else if (approxSpeed > 0.4) avatar.riggedInstance.animation.play('walk', 0.16);
+        else avatar.riggedInstance.animation.play('idle', 0.22);
+        avatar.riggedInstance.animation.update(dt);
+      }
     }
 
     // Emit local transform at ~20 Hz for real multiplayer sessions
@@ -389,6 +453,7 @@ export class ArenaEngine {
         maxAmmo: s.maxAmmo,
         reloading: s.reloading,
         aiming: s.aiming,
+        sprinting: s.sprinting,
         weaponSlot: s.weaponSlot,
         grounded: s.grounded,
         x: s.x,
@@ -396,6 +461,7 @@ export class ArenaEngine {
         districtName: district?.name ?? 'BATTLEWORLD ISLAND',
         nearInteractable,
         remotePlayerCount: this.remoteAvatars.size,
+        localCharacterModel: this.localCharacterModel,
       });
     }
 
@@ -407,6 +473,10 @@ export class ArenaEngine {
     window.removeEventListener('resize', this.handleResize);
     this.skySystem.dispose();
     this.islandWorld.dispose();
+    this.localCharacter?.dispose();
+    for (const avatar of this.remoteAvatars.values()) {
+      avatar.riggedInstance?.dispose();
+    }
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

@@ -103,6 +103,7 @@ export class DesktopInputAdapter {
     if (b.moveBackward.includes(code)) return 'moveBackward';
     if (b.moveLeft.includes(code)) return 'moveLeft';
     if (b.moveRight.includes(code)) return 'moveRight';
+    if (b.sprint.includes(code)) return 'sprint';
     if (b.jump.includes(code)) return 'jump';
     if (b.reload.includes(code)) return 'reload';
     if (b.interact.includes(code)) return 'interact';

@@ -3,6 +3,8 @@ import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createSeededRandom, ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
 
+import { createWorldTextures } from './WorldTextures';
+
 export interface VegetationBundle {
   group: THREE.Group;
   updateWind: (timeSec: number) => void;
@@ -96,12 +98,26 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
 
   const dummy = new THREE.Object3D();
 
+  const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
+
   // Broadleaf trunks + 3-cluster layered canopies for natural non-spherical silhouettes
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, 5.4, 7);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c432c', roughness: 0.94 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: textures ? '#b09174' : '#5c432c',
+    map: textures?.barkMap ?? null,
+    roughness: 0.94,
+  });
   const canopyGeo = new THREE.IcosahedronGeometry(2.35, 1);
-  const canopyMainMat = new THREE.MeshStandardMaterial({ color: '#2d6332', roughness: 0.88 });
-  const canopyLightMat = new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 0.86 });
+  const canopyMainMat = new THREE.MeshStandardMaterial({
+    color: textures ? '#b7d4a6' : '#2d6332',
+    map: textures?.foliageMap ?? null,
+    roughness: 0.88,
+  });
+  const canopyLightMat = new THREE.MeshStandardMaterial({
+    color: textures ? '#cee6ad' : '#3f7d3a',
+    map: textures?.foliageMap ?? null,
+    roughness: 0.86,
+  });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
   const canopyA = new THREE.InstancedMesh(canopyGeo, canopyMainMat, treeTransforms.length);
@@ -199,7 +215,11 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
 
   // Solid weathered rocks & highland boulders
   const rockGeo = new THREE.DodecahedronGeometry(1.4, 1);
-  const rockMat = new THREE.MeshStandardMaterial({ color: '#75787b', roughness: 0.95 });
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: textures ? '#c2c4c4' : '#75787b',
+    map: textures?.rockMap ?? null,
+    roughness: 0.94,
+  });
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockTransforms.length);
   rocks.castShadow = true;
   rocks.receiveShadow = true;
@@ -239,6 +259,7 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
       bushMat.dispose();
       rockGeo.dispose();
       rockMat.dispose();
+      textures?.dispose();
     },
   };
 }

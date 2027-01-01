@@ -12,6 +12,7 @@ import './GameArenaScreen.css';
 
 export interface GameArenaScreenProps {
   session?: MultiplayerSessionManager;
+  localCharacterId?: string;
   remoteTransforms?: PlayerTransformPayload[];
   onBackToLobby?: () => void;
   onOpenCharacterLab?: () => void;
@@ -19,6 +20,7 @@ export interface GameArenaScreenProps {
 
 export function GameArenaScreen({
   session,
+  localCharacterId = 'PLAYER_001',
   remoteTransforms,
   onBackToLobby,
   onOpenCharacterLab,
@@ -44,6 +46,7 @@ export function GameArenaScreen({
     maxAmmo: 12,
     reloading: false,
     aiming: false,
+    sprinting: false,
     weaponSlot: 0,
     grounded: true,
     x: 0,
@@ -51,6 +54,7 @@ export function GameArenaScreen({
     districtName: 'MVSR ENGINEERING COLLEGE',
     nearInteractable: false,
     remotePlayerCount: 0,
+    localCharacterModel: 'capsule',
   });
 
   // Track viewport resize & orientation changes cleanly
@@ -72,6 +76,7 @@ export function GameArenaScreen({
     const engine = new ArenaEngine({
       container: el,
       inputManager,
+      localCharacterId,
       onHudUpdate: (snapshot) => {
         setHud(snapshot);
         if (snapshot.districtName && snapshot.districtName !== lastDistrictRef.current) {
@@ -87,7 +92,7 @@ export function GameArenaScreen({
       engine.dispose();
       engineRef.current = null;
     };
-  }, [inputManager, session]);
+  }, [inputManager, localCharacterId, session]);
 
   useEffect(() => {
     if (remoteTransforms) {
@@ -182,7 +187,7 @@ export function GameArenaScreen({
       {!isMobile && !paused && !pointerLocked && (
         <div className="arena-desktop-hint">
           <strong>Click arena to capture mouse</strong>
-          <span>WASD Move · Mouse Look · LMB Shoot · RMB Aim · Space Jump · R Reload · Wheel/1-2 Swap · Esc Pause</span>
+          <span>WASD Move · Shift Sprint · Mouse Look · LMB Shoot · RMB Aim · Space Jump · R Reload · Wheel/1-2 Swap · Esc Pause</span>
         </div>
       )}
 

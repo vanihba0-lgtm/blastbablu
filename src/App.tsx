@@ -11,6 +11,7 @@ import {
   type RoomSummary,
 } from './game/multiplayer/MultiplayerTypes';
 import { type PlayerTransformPayload } from './game/multiplayer/NetworkProtocol';
+import { loadPreGamePreferences } from './game/settings/PreGamePreferences';
 import './App.css';
 
 type AppMode = 'pregame' | 'arena' | 'character_lab';
@@ -95,9 +96,11 @@ export function App() {
   }
 
   if (mode === 'arena') {
+    const selectedChar = loadPreGamePreferences().selectedCharacterId;
     return (
       <GameArenaScreen
         session={session}
+        localCharacterId={selectedChar}
         remoteTransforms={remoteTransforms}
         onBackToLobby={() => navigate('pregame', 'browser')}
         onOpenCharacterLab={() => navigate('character_lab')}

@@ -184,12 +184,14 @@ export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
     group.add(bush);
     collision?.addBox(`mvsr_planter_${px}_${pz}`, px, pz, 2.4, 2.4, baseY, baseY + 1.2);
 
+    const poleX = px + (px < 0 ? -1.8 : 1.8);
     const pole = new THREE.Mesh(lampPoleGeo, darkTrimMat);
-    pole.position.set(px + (px < 0 ? -1.8 : 1.8), baseY + 2.4, pz);
+    pole.position.set(poleX, baseY + 2.4, pz);
     group.add(pole);
     const head = new THREE.Mesh(lampHeadGeo, lampGlowMat);
-    head.position.set(px + (px < 0 ? -1.8 : 1.8), baseY + 4.9, pz);
+    head.position.set(poleX, baseY + 4.9, pz);
     group.add(head);
+    collision?.addCylinder(`mvsr_lamp_${px}_${pz}`, poleX, pz, 0.24, baseY, baseY + 5.1);
   }
 
   // Dynamic pushable courtyard wooden crates (physical prop foundation)
@@ -249,6 +251,7 @@ export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
     col.position.set(cx, baseY + 2.1, 0.8);
     col.castShadow = true;
     group.add(col);
+    collision?.addCylinder(`mvsr_portico_col_${cx}`, cx, 0.8, 0.45, baseY, baseY + 4.3);
   }
 
   // Repeating glazed facade windows across 3 storeys

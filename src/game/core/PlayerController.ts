@@ -3,6 +3,7 @@ import { type InputFrameState } from '../input/InputTypes';
 export interface PlayerMovementConfig {
   moveSpeed: number;
   aimMoveSpeed: number;
+  sprintMultiplier?: number;
   acceleration: number;
   deceleration: number;
   jumpVelocity: number;
@@ -31,6 +32,7 @@ export interface PlayerMovementConfig {
 export const DEFAULT_PLAYER_MOVEMENT_CONFIG: PlayerMovementConfig = {
   moveSpeed: 6.5,
   aimMoveSpeed: 3.4,
+  sprintMultiplier: 1.55,
   acceleration: 18,
   deceleration: 16,
   jumpVelocity: 7.4,
@@ -57,6 +59,7 @@ export interface PlayerStateSnapshot {
   pitch: number;
   facingYaw: number;
   grounded: boolean;
+  sprinting: boolean;
   slopeAngleDeg: number;
   aiming: boolean;
   shooting: boolean;
@@ -92,6 +95,7 @@ export class PlayerController {
       pitch: 0.14,
       facingYaw: Math.PI,
       grounded: true,
+      sprinting: false,
       slopeAngleDeg: 0,
       aiming: false,
       shooting: false,
@@ -146,6 +150,7 @@ export class PlayerController {
       pitch: 0.14,
       facingYaw: Math.PI,
       grounded: true,
+      sprinting: false,
       slopeAngleDeg: 0,
       aiming: false,
       shooting: false,
@@ -189,7 +194,10 @@ export class PlayerController {
     const wishX = rightX * input.move.x + forwardX * input.move.y;
     const wishZ = rightZ * input.move.x + forwardZ * input.move.y;
     const wishMag = Math.hypot(wishX, wishZ);
-    const baseSpeed = s.aiming ? c.aimMoveSpeed : c.moveSpeed;
+    const wantsSprint = input.held.sprint && !s.aiming && wishMag > 0.1;
+    s.sprinting = wantsSprint;
+    const sprintMult = wantsSprint ? (c.sprintMultiplier ?? 1.55) : 1.0;
+    const baseSpeed = s.aiming ? c.aimMoveSpeed : c.moveSpeed * sprintMult;
     // Slight natural slowdown on steep walkable slopes
     const slopeSpeedFactor = s.grounded ? Math.max(0.62, 1 - (normal.slopeDeg / 60) * 0.35) : 1;
     const speed = baseSpeed * slopeSpeedFactor;
@@ -217,15 +225,21 @@ export class PlayerController {
     s.vx += (targetVx - s.vx) * blend;
     s.vz += (targetVz - s.vz) * blend;
 
-    // Horizontal integration + world clamp
-    let nextX = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.x + s.vx * dt));
-    let nextZ = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.z + s.vz * dt));
-
-    // Static world + PvP collision resolution
-    if (c.resolveCollision) {
-      const res = c.resolveCollision(nextX, s.y, nextZ, radius, height);
-      nextX = res.x;
-      nextZ = res.z;
+    // Horizontal integration with sub-stepped collision resolution (prevents sprinting tunnel)
+    const totalDx = s.vx * dt;
+    const totalDz = s.vz * dt;
+    const moveDist = Math.hypot(totalDx, totalDz);
+    const subSteps = Math.max(1, Math.min(4, Math.ceil(moveDist / Math.max(radius * 0.65, 0.25))));
+    let nextX = s.x;
+    let nextZ = s.z;
+    for (let stepIdx = 0; stepIdx < subSteps; stepIdx++) {
+      nextX = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, nextX + totalDx / subSteps));
+      nextZ = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, nextZ + totalDz / subSteps));
+      if (c.resolveCollision) {
+        const res = c.resolveCollision(nextX, s.y, nextZ, radius, height);
+        nextX = res.x;
+        nextZ = res.z;
+      }
     }
 
     // Prevent climbing onto impassable ledges directly in front when grounded

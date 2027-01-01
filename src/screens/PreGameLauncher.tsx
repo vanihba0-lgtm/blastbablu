@@ -81,6 +81,7 @@ export function PreGameLauncher({
 }: PreGameLauncherProps) {
   const [tab, setTab] = useState<PreGameTab>(initialTab);
   const [showIntro, setShowIntro] = useState(true);
+  const [introDocking, setIntroDocking] = useState(false);
   const [prefs, setPrefs] = useState<PreGamePreferences>(() => loadPreGamePreferences());
   const [busy, setBusy] = useState(false);
   const [loadingRooms, setLoadingRooms] = useState(false);
@@ -175,7 +176,12 @@ export function PreGameLauncher({
         <CinematicIntro
           enabledSound={prefs.introSound}
           reducedMotion={prefs.reducedMotion}
-          onComplete={() => setShowIntro(false)}
+          targetSelector="[data-bb-home-logo]"
+          onTransitionStart={() => setIntroDocking(true)}
+          onComplete={() => {
+            setShowIntro(false);
+            setIntroDocking(false);
+          }}
         />
       )}
       <IslandBackdrop
@@ -235,7 +241,10 @@ export function PreGameLauncher({
             <section className="bb-menu-grid">
               <div>
                 <span className="bb-kicker">BATTLEWORLD · 2–10 PLAYERS · MVSR CAMPUS</span>
-                <h1 className="bb-title">
+                <h1
+                  data-bb-home-logo=""
+                  className={`bb-title ${showIntro && !introDocking ? 'bb-home-logo-hidden' : showIntro && introDocking ? 'bb-home-logo-hidden' : 'bb-home-logo-visible'}`}
+                >
                   BLAST <span className="accent">BABLU!</span>
                 </h1>
                 <p className="bb-lead">

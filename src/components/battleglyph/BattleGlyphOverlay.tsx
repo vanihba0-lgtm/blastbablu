@@ -200,6 +200,15 @@ export function BattleGlyphOverlay({
 
         <button
           type="button"
+          className={`bglyph-key sprint ${pressedActions.sprint ? 'pressed' : ''}`}
+          {...makeActionHandlers('sprint')}
+        >
+          <span className="bglyph-glyph">»</span>
+          <span className="bglyph-label">RUN</span>
+        </button>
+
+        <button
+          type="button"
           className={`bglyph-key reload ${lowAmmoWarning ? 'alert' : ''} ${pressedActions.reload ? 'pressed' : ''}`}
           {...makeActionHandlers('reload')}
         >
