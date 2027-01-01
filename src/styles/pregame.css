@@ -71,21 +71,24 @@
 
 .bb-intro-title {
   margin: 0;
-  display: flex;
+  display: inline-flex;
   justify-content: center;
+  align-items: baseline;
   flex-wrap: nowrap;
   white-space: nowrap;
-  font-size: clamp(2.6rem, 9vw, 6.4rem);
+  font-size: clamp(2.4rem, 8.2vw, 6rem);
   font-weight: 900;
   letter-spacing: 0.06em;
   line-height: 1;
   color: #f3f7ff;
   text-shadow: 0 0 36px rgba(50, 107, 255, 0.35);
   transform-origin: center center;
-  transition: transform 0.95s var(--bb-ease), text-shadow 0.9s var(--bb-ease);
+  will-change: transform, letter-spacing;
+  transition: transform 0.96s var(--bb-ease), letter-spacing 0.96s var(--bb-ease), text-shadow 0.85s var(--bb-ease);
 }
 
 .bb-intro.dock .bb-intro-title {
+  letter-spacing: 0.02em;
   text-shadow: none;
 }
 
@@ -161,19 +164,6 @@
 .bb-intro.impact .bb-intro-kicker {
   opacity: 0.92;
   transform: translateY(0);
-}
-
-.bb-intro-title {
-  margin: 0;
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  font-size: clamp(2.6rem, 9vw, 6.4rem);
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  line-height: 1;
-  color: #f3f7ff;
-  text-shadow: 0 0 36px rgba(50, 107, 255, 0.35);
 }
 
 .bb-intro-letter {
@@ -499,10 +489,12 @@
 
 .bb-title {
   margin: 0 0 14px;
-  font-size: clamp(3rem, 7vw, 5.6rem);
-  line-height: 0.95;
+  display: inline-block;
+  white-space: nowrap;
+  font-size: clamp(2.05rem, 4.6vw, 4.35rem);
+  line-height: 1;
   font-weight: 900;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -955,11 +947,12 @@
 /* Home logo dock target stays invisible only while intro title travels to it */
 .bb-home-logo-hidden {
   opacity: 0;
+  transition: opacity 0.08s linear;
 }
 
 .bb-home-logo-visible {
   opacity: 1;
-  transition: opacity 0.2s var(--bb-ease);
+  transition: opacity 0.08s linear;
 }
 @media (max-width: 860px) {
   .bb-menu-grid,

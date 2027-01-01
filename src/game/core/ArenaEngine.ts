@@ -14,6 +14,7 @@ import {
 import { createTropicalSky, type SkySystemBundle } from '../world/SkySystem';
 import { CHARACTER_DEFINITIONS } from '../characters/definitions/CharacterRegistry';
 import { CharacterFactory, type CharacterInstance } from '../characters/factory/CharacterFactory';
+import { createArbhitGltfInstance, type ArbhitGltfInstance } from '../characters/loaders/ArbhitGltfLoader';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -47,6 +48,7 @@ interface RemoteAvatar {
   targetYaw: number;
   characterId: string;
   riggedInstance: CharacterInstance | null;
+  gltfInstance: ArbhitGltfInstance | null;
 }
 
 /**
@@ -69,7 +71,11 @@ export class ArenaEngine {
   private camera: THREE.PerspectiveCamera;
   private playerGroup: THREE.Group;
   private localCharacter: CharacterInstance | null = null;
+  private localGltfCharacter: ArbhitGltfInstance | null = null;
   private localCharacterModel: 'arbhit_rigged' | 'capsule' = 'capsule';
+  private wasGrounded = true;
+  private landTimer = 0;
+  private disposed = false;
   private muzzleFlash: THREE.Mesh;
   private interactBeacon: THREE.Mesh;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -172,8 +178,8 @@ export class ArenaEngine {
     this.interactBeacon.position.set(PLAYER_SPAWN_POINT.x, beaconY + 1.25, PLAYER_SPAWN_POINT.z - 8);
     this.scene.add(this.interactBeacon);
 
-    // Use the genuinely rigged, skinned, animated Arbhit humanoid for PLAYER_001.
-    // All other 9 roster characters retain coloured capsules until their models are built.
+    // Use the real rigged Blender GLB model for PLAYER_001.
+    // Procedural CharacterFactory serves as an immediate honest fallback until GLB finishes loading.
     this.playerGroup = new THREE.Group();
     const wantArbhit = (options.localCharacterId ?? 'PLAYER_001') === 'PLAYER_001';
     if (wantArbhit && CHARACTER_DEFINITIONS.PLAYER_001) {
@@ -183,8 +189,28 @@ export class ArenaEngine {
         this.localCharacterModel = 'arbhit_rigged';
         this.playerGroup.add(instance.root);
       } catch (err) {
-        console.warn('[BLAST BABLU!] Failed to build rigged Arbhit model, falling back to capsule:', err);
+        console.warn('[BLAST BABLU!] Failed to build procedural Arbhit fallback:', err);
       }
+
+      void createArbhitGltfInstance()
+        .then((gltfInstance) => {
+          if (this.disposed) {
+            gltfInstance.dispose();
+            return;
+          }
+          // Swap out temporary procedural fallback for real Blender-rigged GLB
+          if (this.localCharacter) {
+            this.playerGroup.remove(this.localCharacter.root);
+            this.localCharacter.dispose();
+            this.localCharacter = null;
+          }
+          this.localGltfCharacter = gltfInstance;
+          this.localCharacterModel = 'arbhit_rigged';
+          this.playerGroup.add(gltfInstance.root);
+        })
+        .catch((err) => {
+          console.warn('[BLAST BABLU!] Failed to load Arbhit GLB, keeping fallback:', err);
+        });
     }
 
     if (!this.localCharacter) {
@@ -267,6 +293,7 @@ export class ArenaEngine {
     for (const [id, avatar] of this.remoteAvatars.entries()) {
       if (!activeIds.has(id)) {
         avatar.riggedInstance?.dispose();
+        avatar.gltfInstance?.dispose();
         this.scene.remove(avatar.group);
         this.remoteAvatars.delete(id);
       }
@@ -317,8 +344,30 @@ export class ArenaEngine {
           targetYaw: p.facingYaw,
           characterId: p.characterId,
           riggedInstance,
+          gltfInstance: null,
         };
         this.remoteAvatars.set(p.playerId, avatar);
+
+        if (p.characterId === 'PLAYER_001') {
+          const capturedAvatar = avatar;
+          void createArbhitGltfInstance()
+            .then((gltfInstance) => {
+              if (this.disposed || !this.remoteAvatars.has(p.playerId)) {
+                gltfInstance.dispose();
+                return;
+              }
+              if (capturedAvatar.riggedInstance) {
+                capturedAvatar.group.remove(capturedAvatar.riggedInstance.root);
+                capturedAvatar.riggedInstance.dispose();
+                capturedAvatar.riggedInstance = null;
+              }
+              capturedAvatar.gltfInstance = gltfInstance;
+              capturedAvatar.group.add(gltfInstance.root);
+            })
+            .catch(() => {
+              // Keep procedural fallback if GLB fails to load
+            });
+        }
       } else {
         avatar.targetPos.set(p.x, p.y, p.z);
         avatar.targetYaw = p.facingYaw;
@@ -393,8 +442,29 @@ export class ArenaEngine {
     this.playerGroup.rotation.y = s.facingYaw;
 
     // Drive rigged Arbhit locomotion animation state machine from real physics
-    if (this.localCharacter) {
-      const horizSpeed = Math.hypot(s.vx, s.vz);
+    const horizSpeed = Math.hypot(s.vx, s.vz);
+    if (!this.wasGrounded && s.grounded) {
+      this.landTimer = 0.24;
+    }
+    this.wasGrounded = s.grounded;
+    if (this.landTimer > 0) {
+      this.landTimer -= dt;
+    }
+
+    if (this.localGltfCharacter) {
+      if (!s.grounded) {
+        this.localGltfCharacter.play(s.vy < -1.2 ? 'fall' : 'jump', 0.12);
+      } else if (this.landTimer > 0 && horizSpeed < 1.2) {
+        this.localGltfCharacter.play('land', 0.08);
+      } else if (s.sprinting && horizSpeed > 1.2) {
+        this.localGltfCharacter.play('run', 0.16);
+      } else if (horizSpeed > 0.35) {
+        this.localGltfCharacter.play('walk', 0.16);
+      } else {
+        this.localGltfCharacter.play('idle', 0.22);
+      }
+      this.localGltfCharacter.update(dt);
+    } else if (this.localCharacter) {
       if (!s.grounded) {
         this.localCharacter.animation.play('jump', 0.12);
       } else if (s.sprinting && horizSpeed > 1.2) {
@@ -416,8 +486,13 @@ export class ArenaEngine {
       avatar.group.position.lerp(avatar.targetPos, lerpFactor);
       const diff = avatar.targetYaw - avatar.group.rotation.y;
       avatar.group.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * lerpFactor;
-      if (avatar.riggedInstance) {
-        const approxSpeed = dt > 0 ? moveDelta / Math.max(dt, 0.016) : 0;
+      const approxSpeed = dt > 0 ? moveDelta / Math.max(dt, 0.016) : 0;
+      if (avatar.gltfInstance) {
+        if (approxSpeed > 7.5) avatar.gltfInstance.play('run', 0.16);
+        else if (approxSpeed > 0.4) avatar.gltfInstance.play('walk', 0.16);
+        else avatar.gltfInstance.play('idle', 0.22);
+        avatar.gltfInstance.update(dt);
+      } else if (avatar.riggedInstance) {
         if (approxSpeed > 7.5) avatar.riggedInstance.animation.play('run', 0.16);
         else if (approxSpeed > 0.4) avatar.riggedInstance.animation.play('walk', 0.16);
         else avatar.riggedInstance.animation.play('idle', 0.22);
@@ -469,13 +544,16 @@ export class ArenaEngine {
   };
 
   dispose(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     this.skySystem.dispose();
     this.islandWorld.dispose();
     this.localCharacter?.dispose();
+    this.localGltfCharacter?.dispose();
     for (const avatar of this.remoteAvatars.values()) {
       avatar.riggedInstance?.dispose();
+      avatar.gltfInstance?.dispose();
     }
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

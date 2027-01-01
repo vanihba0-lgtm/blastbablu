@@ -79,14 +79,16 @@ export function CinematicIntro({
       if (!reducedMotion && sourceEl && targetEl) {
         const s = sourceEl.getBoundingClientRect();
         const t = targetEl.getBoundingClientRect();
-        if (s.width > 0 && t.width > 0) {
+        if (s.width > 0 && t.width > 0 && s.height > 0 && t.height > 0) {
           const dx = t.left + t.width / 2 - (s.left + s.width / 2);
           const dy = t.top + t.height / 2 - (s.top + s.height / 2);
           const scaleX = t.width / s.width;
           const scaleY = t.height / s.height;
-          const scale = Math.max(0.18, Math.min(1.6, Math.min(scaleX, scaleY)));
+          // Both intro and home logo now share single-line layout & tight bounds,
+          // so uniform scale matches both width and height cleanly without distortion.
+          const scale = Math.max(0.18, Math.min(1.6, (scaleX + scaleY) * 0.5));
           setDockTransform(
-            `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`,
+            `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
           );
         }
       }
@@ -94,7 +96,7 @@ export function CinematicIntro({
       setStage('dock');
       window.setTimeout(() => {
         onComplete();
-      }, reducedMotion ? 180 : 1080);
+      }, reducedMotion ? 180 : 1020);
     };
 
     if (typeof document !== 'undefined' && document.fonts?.ready) {
