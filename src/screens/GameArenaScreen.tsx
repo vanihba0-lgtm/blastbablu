@@ -44,7 +44,8 @@ export function GameArenaScreen({
     weaponSlot: 0,
     grounded: true,
     x: 0,
-    z: 4,
+    z: 32,
+    districtName: 'MVSR ENGINEERING COLLEGE',
     nearInteractable: false,
     remotePlayerCount: 0,
   });
@@ -135,9 +136,10 @@ export function GameArenaScreen({
         <div className="arena-title-chip">
           <span className="arena-logo">BLAST BABLU!</span>
           <span className="arena-phase-tag">
+            {hud.districtName}
             {session && session.getRole() !== 'none'
-              ? `${session.getRole().toUpperCase()} · ${hud.remotePlayerCount + 1}P`
-              : 'SOLO INPUT TEST'}
+              ? ` · ${session.getRole().toUpperCase()} · ${hud.remotePlayerCount + 1}P`
+              : ''}
           </span>
         </div>
         <div className="arena-ammo-chip">

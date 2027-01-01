@@ -11,6 +11,9 @@ export interface PlayerMovementConfig {
   minPitch: number;
   maxPitch: number;
   weaponCount: number;
+  spawnX?: number;
+  spawnZ?: number;
+  getGroundHeight?: (x: number, z: number) => number;
 }
 
 export const DEFAULT_PLAYER_MOVEMENT_CONFIG: PlayerMovementConfig = {
@@ -56,10 +59,13 @@ export class PlayerController {
 
   constructor(config: PlayerMovementConfig = DEFAULT_PLAYER_MOVEMENT_CONFIG) {
     this.config = config;
+    const sx = config.spawnX ?? 0;
+    const sz = config.spawnZ ?? 4;
+    const sy = config.getGroundHeight ? Math.max(0, config.getGroundHeight(sx, sz)) : 0;
     this.state = {
-      x: 0,
-      y: 0,
-      z: 4,
+      x: sx,
+      y: sy,
+      z: sz,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -82,10 +88,13 @@ export class PlayerController {
 
   reset(): void {
     this.reloadTimer = 0;
+    const sx = this.config.spawnX ?? 0;
+    const sz = this.config.spawnZ ?? 4;
+    const sy = this.config.getGroundHeight ? Math.max(0, this.config.getGroundHeight(sx, sz)) : 0;
     this.state = {
-      x: 0,
-      y: 0,
-      z: 4,
+      x: sx,
+      y: sy,
+      z: sz,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -145,12 +154,15 @@ export class PlayerController {
       s.vy -= c.gravity * dt;
     }
 
-    // Integrate & clamp within arena
-    s.x = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.x + s.vx * dt));
-    s.z = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.z + s.vz * dt));
+    // Integrate & clamp within world
+    const nextX = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.x + s.vx * dt));
+    const nextZ = Math.max(-c.arenaHalfSize, Math.min(c.arenaHalfSize, s.z + s.vz * dt));
+    s.x = nextX;
+    s.z = nextZ;
     s.y += s.vy * dt;
-    if (s.y <= 0) {
-      s.y = 0;
+    const groundY = c.getGroundHeight ? Math.max(0, c.getGroundHeight(s.x, s.z)) : 0;
+    if (s.y <= groundY) {
+      s.y = groundY;
       s.vy = 0;
       s.grounded = true;
     }

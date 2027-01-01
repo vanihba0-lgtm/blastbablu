@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_ARENA_COORD } from '../../multiplayer/NetworkProtocol';
+import { isOnLand, sampleIslandHeight } from '../TerrainBuilder';
+import {
+  createSeededRandom,
+  getDistrictAt,
+  ISLAND_DISTRICTS,
+  ISLAND_ROADS,
+  KITTU_SPAWN_REGIONS,
+  PLAYER_SPAWN_POINT,
+  WORLD_CONFIG,
+} from '../WorldConfig';
+
+describe('BLAST BABLU! Island World', () => {
+  it('defines exactly 8 districts including MVSR ENGINEERING COLLEGE and 100 planned Kittu spawns', () => {
+    expect(ISLAND_DISTRICTS.length).toBe(8);
+    const college = ISLAND_DISTRICTS.find((d) => d.id === 'mvsr_college');
+    expect(college?.name).toBe('MVSR ENGINEERING COLLEGE');
+
+    const totalSpawns = KITTU_SPAWN_REGIONS.reduce((sum, r) => sum + r.count, 0);
+    expect(totalSpawns).toBe(100);
+    expect(ISLAND_ROADS.length).toBeGreaterThanOrEqual(8);
+    expect(WORLD_CONFIG.playableHalfSize).toBeLessThanOrEqual(MAX_ARENA_COORD);
+  });
+
+  it('produces deterministic heights with dry campus spawn, elevated highlands, crater dip, and ocean border', () => {
+    expect(sampleIslandHeight(0, 0)).toBe(sampleIslandHeight(0, 0));
+    expect(isOnLand(PLAYER_SPAWN_POINT.x, PLAYER_SPAWN_POINT.z)).toBe(true);
+    expect(getDistrictAt(PLAYER_SPAWN_POINT.x, PLAYER_SPAWN_POINT.z)?.id).toBe('mvsr_college');
+
+    const campusY = sampleIslandHeight(0, 0);
+    const highlandsY = sampleIslandHeight(-90, -102);
+    const oceanY = sampleIslandHeight(300, 300);
+    expect(highlandsY).toBeGreaterThan(campusY + 10);
+    expect(oceanY).toBeLessThan(WORLD_CONFIG.seaLevel);
+
+    const crashCenterY = sampleIslandHeight(-48, -148);
+    const crashRimY = sampleIslandHeight(-48 + 24, -148);
+    expect(crashRimY).toBeGreaterThan(crashCenterY + 2);
+  });
+
+  it('generates identical deterministic sequences across peers using createSeededRandom', () => {
+    const r1 = createSeededRandom(WORLD_CONFIG.seed);
+    const r2 = createSeededRandom(WORLD_CONFIG.seed);
+    for (let i = 0; i < 10; i++) {
+      expect(r1()).toBe(r2());
+    }
+  });
+});

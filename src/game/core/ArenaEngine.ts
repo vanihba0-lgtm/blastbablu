@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { type InputManager } from '../input/InputManager';
 import { type PlayerTransformPayload } from '../multiplayer/NetworkProtocol';
-import { PlayerController, type PlayerStateSnapshot } from './PlayerController';
+import { DEFAULT_PLAYER_MOVEMENT_CONFIG, PlayerController, type PlayerStateSnapshot } from './PlayerController';
+import {
+  createIslandWorld,
+  getDistrictAt,
+  type IslandWorldBundle,
+  PLAYER_SPAWN_POINT,
+  sampleIslandHeight,
+  WORLD_CONFIG,
+} from '../world/IslandWorld';
 
 export interface ArenaHudSnapshot {
   ammo: number;
@@ -12,6 +20,7 @@ export interface ArenaHudSnapshot {
   grounded: boolean;
   x: number;
   z: number;
+  districtName: string;
   nearInteractable: boolean;
   remotePlayerCount: number;
 }
@@ -37,7 +46,8 @@ interface RemoteAvatar {
 export class ArenaEngine {
   private container: HTMLElement;
   private input: InputManager;
-  private controller = new PlayerController();
+  private controller: PlayerController;
+  private islandWorld: IslandWorldBundle;
   private onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
   private onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
 
@@ -62,6 +72,14 @@ export class ArenaEngine {
     this.onHudUpdate = options.onHudUpdate;
     this.onLocalTransform = options.onLocalTransform;
 
+    this.controller = new PlayerController({
+      ...DEFAULT_PLAYER_MOVEMENT_CONFIG,
+      arenaHalfSize: WORLD_CONFIG.playableHalfSize,
+      spawnX: PLAYER_SPAWN_POINT.x,
+      spawnZ: PLAYER_SPAWN_POINT.z,
+      getGroundHeight: sampleIslandHeight,
+    });
+
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(Math.max(this.container.clientWidth, 1), Math.max(this.container.clientHeight, 1));
@@ -71,72 +89,47 @@ export class ArenaEngine {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#1d2a3a');
-    this.scene.fog = new THREE.Fog('#1d2a3a', 26, 72);
+    this.scene.background = new THREE.Color('#9fd0eb');
+    this.scene.fog = new THREE.Fog('#c6e3f2', 110, 460);
 
     this.camera = new THREE.PerspectiveCamera(
-      55,
+      58,
       Math.max(this.container.clientWidth, 1) / Math.max(this.container.clientHeight, 1),
-      0.1,
-      120,
+      0.2,
+      900,
     );
 
-    // Balanced daylight-styled foundation lighting
-    const hemi = new THREE.HemisphereLight('#dce9ff', '#3c4248', 1.15);
+    // Warm tropical South Indian daylight lighting
+    const hemi = new THREE.HemisphereLight('#d9eeff', '#5d734f', 1.25);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff5e4', 2.0);
-    sun.position.set(14, 22, 12);
+    const sun = new THREE.DirectionalLight('#fff1d1', 2.2);
+    sun.position.set(140, 190, 110);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -26;
-    sun.shadow.camera.right = 26;
-    sun.shadow.camera.top = 26;
-    sun.shadow.camera.bottom = -26;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -180;
+    sun.shadow.camera.right = 180;
+    sun.shadow.camera.top = 180;
+    sun.shadow.camera.bottom = -180;
+    sun.shadow.camera.far = 520;
     this.scene.add(sun);
 
-    // Minimal development ground plane + tactical grid
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(52, 52),
-      new THREE.MeshStandardMaterial({ color: '#2b3644', roughness: 0.9, metalness: 0.04 }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
+    // Build deterministic continuous island world (8 districts + MVSR campus)
+    this.islandWorld = createIslandWorld();
+    this.scene.add(this.islandWorld.group);
 
-    const grid = new THREE.GridHelper(48, 24, '#4c617a', '#354354');
-    grid.position.y = 0.01;
-    this.scene.add(grid);
-
-    // Subtle spatial landmarks for testing camera orbit & movement speed
-    const pillarMat = new THREE.MeshStandardMaterial({ color: '#455568', roughness: 0.78 });
-    const positions: Array<[number, number]> = [
-      [-10, -10],
-      [10, -10],
-      [-10, 10],
-      [10, 10],
-      [0, -16],
-    ];
-    for (const [px, pz] of positions) {
-      const h = px === 0 ? 4.2 : 2.8;
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 2.2), pillarMat);
-      pillar.position.set(px, h / 2, pz);
-      pillar.castShadow = true;
-      pillar.receiveShadow = true;
-      this.scene.add(pillar);
-    }
-
-    // Interactable beacon test marker (context-sensitive mobile control test)
+    // Interactable beacon test marker near MVSR campus entrance
+    const beaconY = sampleIslandHeight(PLAYER_SPAWN_POINT.x, PLAYER_SPAWN_POINT.z - 8);
     this.interactBeacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.OctahedronGeometry(0.48, 0),
       new THREE.MeshStandardMaterial({
         color: '#86efac',
         emissive: '#22c55e',
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.55,
         roughness: 0.3,
       }),
     );
-    this.interactBeacon.position.set(0, 1.15, -4);
+    this.interactBeacon.position.set(PLAYER_SPAWN_POINT.x, beaconY + 1.25, PLAYER_SPAWN_POINT.z - 8);
     this.scene.add(this.interactBeacon);
 
     // Temporary stylized placeholder avatar (NOT a final character asset)
@@ -264,8 +257,9 @@ export class ArenaEngine {
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
+    const beaconBaseY = sampleIslandHeight(PLAYER_SPAWN_POINT.x, PLAYER_SPAWN_POINT.z - 8);
     this.interactBeacon.rotation.y += dt * 1.4;
-    this.interactBeacon.position.y = 1.15 + Math.sin(now * 0.003) * 0.14;
+    this.interactBeacon.position.y = beaconBaseY + 1.25 + Math.sin(now * 0.003) * 0.14;
 
     if (!this.paused) {
       const frame = this.input.consumeFrame();
@@ -317,6 +311,7 @@ export class ArenaEngine {
       this.hudEmitAccum = 0;
       const nearInteractable =
         Math.hypot(s.x - this.interactBeacon.position.x, s.z - this.interactBeacon.position.z) < 2.6;
+      const district = getDistrictAt(s.x, s.z);
       this.onHudUpdate({
         ammo: s.ammo,
         maxAmmo: s.maxAmmo,
@@ -326,6 +321,7 @@ export class ArenaEngine {
         grounded: s.grounded,
         x: s.x,
         z: s.z,
+        districtName: district?.name ?? 'BATTLEWORLD ISLAND',
         nearInteractable,
         remotePlayerCount: this.remoteAvatars.size,
       });
@@ -337,6 +333,7 @@ export class ArenaEngine {
   dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    this.islandWorld.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
