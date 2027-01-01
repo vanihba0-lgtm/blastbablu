@@ -117,12 +117,38 @@ export class UpstashRedisRestStore {
     await this.cmd('EXPIRE', key, INBOX_TTL_SEC);
   }
 
+  async multiExec(commands) {
+    const res = await fetch(`${this.url}/multi-exec`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+    });
+    if (!res.ok) {
+      throw new Error(`Redis REST multi-exec error: HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    if (!Array.isArray(json)) {
+      throw new Error('Unexpected Redis multi-exec response');
+    }
+    return json.map((entry) => {
+      if (entry && entry.error) {
+        throw new Error(`Redis transaction command failed: ${entry.error}`);
+      }
+      return entry?.result;
+    });
+  }
+
   async drainInbox(playerId) {
     const key = KEY.inbox(playerId);
-    const items = (await this.cmd('LRANGE', key, 0, -1)) || [];
-    if (items.length > 0) {
-      await this.cmd('DEL', key);
-    }
+    // Atomic LRANGE + DEL prevents losing ICE candidates / SDP answers pushed mid-drain
+    const results = await this.multiExec([
+      ['LRANGE', key, 0, -1],
+      ['DEL', key],
+    ]);
+    const items = Array.isArray(results[0]) ? results[0] : [];
     return items.map((s) => JSON.parse(s));
   }
 

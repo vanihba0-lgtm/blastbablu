@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error ESM server modules have no .d.ts
 import { createDistributedSignalingCoordinator } from '../../../../server/createSignalingHandler.mjs';
 // @ts-expect-error ESM server modules have no .d.ts
-import { MemoryStateStore } from '../../../../server/stateStore.mjs';
+import { MemoryStateStore, UpstashRedisRestStore } from '../../../../server/stateStore.mjs';
 // @ts-expect-error ESM api modules have no .d.ts
 import { GET as healthGet } from '../../../../api/health.mjs';
 // @ts-expect-error ESM api modules have no .d.ts
@@ -131,5 +131,32 @@ describe('Vercel Fluid Compute distributed signalling', () => {
     expect(iceRes.status).toBe(200);
     const ice = (await iceRes.json()) as { iceServers: unknown[] };
     expect(Array.isArray(ice.iceServers)).toBe(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses atomic /multi-exec transaction for UpstashRedisRestStore.drainInbox to avoid dropping ICE/SDP signals', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          { result: [JSON.stringify({ type: 'SIGNAL', signal: { kind: 'ice' } })] },
+          { result: 1 },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const store = new UpstashRedisRestStore('https://fake-redis.upstash.io', 'fake-token');
+    const items = await store.drainInbox('PLAYER-1');
+    expect(items).toEqual([{ type: 'SIGNAL', signal: { kind: 'ice' } }]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('https://fake-redis.upstash.io/multi-exec');
+    expect(JSON.parse(String(init?.body))).toEqual([
+      ['LRANGE', 'bb:inbox:PLAYER-1', 0, -1],
+      ['DEL', 'bb:inbox:PLAYER-1'],
+    ]);
   });
 });

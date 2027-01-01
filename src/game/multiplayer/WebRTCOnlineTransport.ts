@@ -18,6 +18,7 @@ interface ManagedPeer {
   pendingIce: RTCIceCandidateInit[];
   remoteDescSet: boolean;
   offering: boolean;
+  iceRestarted: boolean;
   selectedCandidateType: string;
   usingTurnRelay: boolean;
 }
@@ -105,6 +106,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
   private reconnectAttempts = 0;
   private manualDisconnect = false;
   private lastProfile: Omit<PlayerRegistration, 'connected'> | null = null;
+  private pendingOutboundSignals: Array<Record<string, unknown>> = [];
   private pendingQuickMatchResolve: ((res: { roomId: string; isHost: boolean }) => void) | null = null;
   private pendingCreateResolve: ((res: { roomId: string }) => void) | null = null;
 
@@ -204,6 +206,24 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
     this.ws.send(JSON.stringify(payload));
   }
 
+  private sendSignalQueued(payload: Record<string, unknown>): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(payload));
+      return;
+    }
+    if (this.pendingOutboundSignals.length < 64) {
+      this.pendingOutboundSignals.push(payload);
+    }
+  }
+
+  private flushOutboundSignals(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const queued = this.pendingOutboundSignals.splice(0, this.pendingOutboundSignals.length);
+    for (const payload of queued) {
+      this.ws.send(JSON.stringify(payload));
+    }
+  }
+
   async connect(profile: Omit<PlayerRegistration, 'connected'>): Promise<void> {
     if (!this.isAvailable()) {
       this.serverStatus = 'error';
@@ -276,6 +296,7 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
             for (const h of this.roomsHandlers) h(msg.rooms);
           }
           this.startPing();
+          this.flushOutboundSignals();
           this.setState(this.peers.size > 0 ? 'connected' : 'disconnected', null);
           resolve();
           return;
@@ -514,20 +535,30 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
       pendingIce: [],
       remoteDescSet: false,
       offering: false,
+      iceRestarted: false,
       selectedCandidateType: 'unknown',
       usingTurnRelay: false,
     };
     this.peers.set(peerId, managed);
 
     pc.onicecandidate = (ev) => {
-      if (ev.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(
-          JSON.stringify({
-            type: 'SIGNAL',
-            targetId: peerId,
-            signal: { kind: 'ice', candidate: ev.candidate.toJSON() },
-          }),
-        );
+      if (ev.candidate) {
+        this.sendSignalQueued({
+          type: 'SIGNAL',
+          targetId: peerId,
+          signal: { kind: 'ice', candidate: ev.candidate.toJSON() },
+        });
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      const ics = pc.iceConnectionState;
+      if (ics === 'connected' || ics === 'completed') {
+        managed.iceRestarted = false;
+        this.setState('connected');
+      } else if (ics === 'failed' && this.isHost && !managed.iceRestarted) {
+        managed.iceRestarted = true;
+        void this.restartIceForPeer(peerId);
       }
     };
 
@@ -575,6 +606,25 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
     };
   }
 
+  private async restartIceForPeer(peerId: string): Promise<void> {
+    const peer = this.peers.get(peerId);
+    if (!peer || peer.offering) return;
+    peer.offering = true;
+    try {
+      const offer = await peer.pc.createOffer({ iceRestart: true });
+      await peer.pc.setLocalDescription(offer);
+      this.sendSignalQueued({
+        type: 'SIGNAL',
+        targetId: peerId,
+        signal: { kind: 'offer', sdp: peer.pc.localDescription?.sdp ?? '' },
+      });
+    } catch (err) {
+      this.lastDisconnectReason = `ICE restart failed for ${peerId}: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      peer.offering = false;
+    }
+  }
+
   private async initiateOfferToPeer(peerId: string): Promise<void> {
     const peer = this.getOrCreatePeer(peerId);
     if (peer.offering || peer.pc.connectionState === 'connected') return;
@@ -587,13 +637,15 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
 
       const offer = await peer.pc.createOffer();
       await peer.pc.setLocalDescription(offer);
-      this.sendWs({
+      this.sendSignalQueued({
         type: 'SIGNAL',
         targetId: peerId,
         signal: { kind: 'offer', sdp: peer.pc.localDescription?.sdp ?? '' },
       });
-    } catch {
-      this.lastDisconnectReason = `Offer negotiation failed for ${peerId}`;
+    } catch (err) {
+      const reason = `Offer negotiation failed for ${peerId}: ${err instanceof Error ? err.message : String(err)}`;
+      this.lastDisconnectReason = reason;
+      this.setState('connection_failed', reason);
     } finally {
       peer.offering = false;
     }
@@ -605,38 +657,50 @@ export class WebRTCOnlineTransport implements UnifiedTransportAdapter {
   ): Promise<void> {
     const peer = this.getOrCreatePeer(fromId);
 
-    if (signal.kind === 'offer' && signal.sdp) {
-      await peer.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
-      peer.remoteDescSet = true;
-      await this.flushPendingIce(peer);
-
-      const answer = await peer.pc.createAnswer();
-      await peer.pc.setLocalDescription(answer);
-      this.sendWs({
-        type: 'SIGNAL',
-        targetId: fromId,
-        signal: { kind: 'answer', sdp: peer.pc.localDescription?.sdp ?? '' },
-      });
-      return;
-    }
-
-    if (signal.kind === 'answer' && signal.sdp) {
-      await peer.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
-      peer.remoteDescSet = true;
-      await this.flushPendingIce(peer);
-      return;
-    }
-
-    if (signal.kind === 'ice' && signal.candidate) {
-      if (peer.remoteDescSet) {
-        try {
-          await peer.pc.addIceCandidate(signal.candidate);
-        } catch {
-          // Ignore stale ICE candidate
+    try {
+      if (signal.kind === 'offer' && signal.sdp) {
+        if (peer.pc.signalingState !== 'stable' && peer.pc.signalingState !== 'have-remote-offer') {
+          return;
         }
-      } else {
-        peer.pendingIce.push(signal.candidate);
+        await peer.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
+        peer.remoteDescSet = true;
+        await this.flushPendingIce(peer);
+
+        const answer = await peer.pc.createAnswer();
+        await peer.pc.setLocalDescription(answer);
+        this.sendSignalQueued({
+          type: 'SIGNAL',
+          targetId: fromId,
+          signal: { kind: 'answer', sdp: peer.pc.localDescription?.sdp ?? '' },
+        });
+        return;
       }
+
+      if (signal.kind === 'answer' && signal.sdp) {
+        if (peer.pc.signalingState !== 'have-local-offer') {
+          return;
+        }
+        await peer.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+        peer.remoteDescSet = true;
+        await this.flushPendingIce(peer);
+        return;
+      }
+
+      if (signal.kind === 'ice' && signal.candidate) {
+        if (peer.remoteDescSet) {
+          try {
+            await peer.pc.addIceCandidate(signal.candidate);
+          } catch {
+            // Ignore stale ICE candidate
+          }
+        } else {
+          peer.pendingIce.push(signal.candidate);
+        }
+      }
+    } catch (err) {
+      const reason = `WebRTC signalling failed for ${fromId}: ${err instanceof Error ? err.message : String(err)}`;
+      this.lastDisconnectReason = reason;
+      this.setState('connection_failed', reason);
     }
   }
 

@@ -113,13 +113,25 @@ server.on('upgrade', (req, socket) => {
   };
 
   let buffer = Buffer.alloc(0);
+  let fragmentedChunks = [];
+  let inboxDraining = false;
+  let msgChain = Promise.resolve();
 
-  // Poll shared Redis inbox while this socket is open so signals from other Fluid instances arrive
-  const inboxTimer = setInterval(() => {
-    if (!conn.closed && conn.playerId) {
-      void coordinator.drainPending(conn.playerId, (p) => conn.send(p));
-    }
-  }, INBOX_POLL_MS);
+  const runDrain = () => {
+    if (conn.closed || !conn.playerId || inboxDraining) return;
+    inboxDraining = true;
+    void coordinator
+      .drainPending(conn.playerId, (p) => conn.send(p))
+      .catch((err) => {
+        console.error('[BLAST BABLU!] /api/ws inbox drain failed:', err);
+      })
+      .finally(() => {
+        inboxDraining = false;
+      });
+  };
+
+  // Poll shared Redis inbox while this socket is open (non-overlapping guard prevents duplicates)
+  const inboxTimer = setInterval(runDrain, INBOX_POLL_MS);
 
   const pingTimer = setInterval(() => {
     if (!conn.closed && !socket.destroyed) {
@@ -144,9 +156,18 @@ server.on('upgrade', (req, socket) => {
     }
   };
 
+  const enqueueTextMessage = (text) => {
+    msgChain = msgChain
+      .then(() => coordinator.handleMessage(conn, text))
+      .catch((err) => {
+        console.error('[BLAST BABLU!] /api/ws handleMessage failed:', err);
+      });
+  };
+
   socket.on('data', (chunk) => {
     buffer = Buffer.concat([buffer, chunk]);
     while (buffer.length >= 2) {
+      const fin = (buffer[0] & 0x80) !== 0;
       const opcode = buffer[0] & 0x0f;
       const masked = (buffer[1] & 0x80) !== 0;
       let payloadLen = buffer[1] & 0x7f;
@@ -190,8 +211,20 @@ server.on('upgrade', (req, socket) => {
         socket.write(encodeWsFrame(0xA, payload));
         continue;
       }
-      if (opcode === 0x1) {
-        void coordinator.handleMessage(conn, payload.toString('utf8'));
+      if (opcode === 0xA) {
+        continue;
+      }
+      if (opcode === 0x1 || opcode === 0x0) {
+        if (opcode === 0x1) {
+          fragmentedChunks = [payload];
+        } else if (fragmentedChunks.length > 0) {
+          fragmentedChunks.push(payload);
+        }
+        if (fin && fragmentedChunks.length > 0) {
+          const fullPayload = Buffer.concat(fragmentedChunks);
+          fragmentedChunks = [];
+          enqueueTextMessage(fullPayload.toString('utf8'));
+        }
       }
     }
   });
