@@ -52,11 +52,36 @@ export function createDistributedSignalingCoordinator({ store, env = process.env
     await store.enqueueInbox(playerId, payload);
   }
 
+  async function cleanupStaleRoomMembers(room) {
+    const now = Date.now();
+    const alive = [];
+    for (const pid of room.playerIds) {
+      const c = await store.getClient(pid);
+      if (c && now - c.lastSeenMs <= STALE_CLIENT_MS) {
+        alive.push(pid);
+      }
+    }
+    if (alive.length !== room.playerIds.length) {
+      room.playerIds = alive;
+      if (alive.length === 0 || !alive.includes(room.hostPlayerId)) {
+        await store.deleteRoom(room.roomId);
+        return null;
+      }
+      await store.updateRoom(room);
+    }
+    return room;
+  }
+
   async function listOpenRooms() {
     const rooms = await store.listRooms();
-    return rooms
-      .filter((r) => r.status === 'lobby' && r.playerIds.length < r.maxPlayers)
-      .map(roomToSummary);
+    const open = [];
+    for (const r of rooms) {
+      const live = await cleanupStaleRoomMembers(r);
+      if (live && live.status === 'lobby' && live.playerIds.length < live.maxPlayers) {
+        open.push(roomToSummary(live));
+      }
+    }
+    return open;
   }
 
   async function leaveRoom(client, reason = 'left') {
@@ -135,9 +160,14 @@ export function createDistributedSignalingCoordinator({ store, env = process.env
   }
 
   async function joinRoomFor(client, roomId, send) {
-    const room = await store.getRoom(roomId);
-    if (!room) {
+    const rawRoom = await store.getRoom(roomId);
+    if (!rawRoom) {
       send({ type: 'ERROR', code: 'ROOM_NOT_FOUND', message: 'That match is no longer available.' });
+      return false;
+    }
+    const room = await cleanupStaleRoomMembers(rawRoom);
+    if (!room) {
+      send({ type: 'ERROR', code: 'ROOM_EXPIRED', message: 'Host disconnected — this room has expired.' });
       return false;
     }
     if (room.playerIds.includes(client.playerId) && client.roomId === roomId) {
@@ -207,26 +237,6 @@ export function createDistributedSignalingCoordinator({ store, env = process.env
     for (const msg of queued) {
       send(msg);
     }
-  }
-
-  async function cleanupStaleRoomMembers(room) {
-    const now = Date.now();
-    const alive = [];
-    for (const pid of room.playerIds) {
-      const c = await store.getClient(pid);
-      if (c && now - c.lastSeenMs <= STALE_CLIENT_MS) {
-        alive.push(pid);
-      }
-    }
-    if (alive.length !== room.playerIds.length) {
-      room.playerIds = alive;
-      if (alive.length === 0 || !alive.includes(room.hostPlayerId)) {
-        await store.deleteRoom(room.roomId);
-        return null;
-      }
-      await store.updateRoom(room);
-    }
-    return room;
   }
 
   async function handleMessage(conn, rawText) {

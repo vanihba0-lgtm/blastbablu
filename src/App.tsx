@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GameArenaScreen } from './screens/GameArenaScreen';
 import { CharacterLabScreen } from './screens/CharacterLabScreen';
-import { MultiplayerLobbyScreen } from './screens/MultiplayerLobbyScreen';
-import { DistributionPortalScreen } from './screens/DistributionPortalScreen';
+import { PreGameLauncher, type PreGameTab } from './screens/PreGameLauncher';
 import {
   type LobbyFlowState,
   MultiplayerSessionManager,
@@ -14,27 +13,30 @@ import {
 import { type PlayerTransformPayload } from './game/multiplayer/NetworkProtocol';
 import './App.css';
 
-type AppMode = 'portal' | 'lobby' | 'arena' | 'character_lab';
+type AppMode = 'pregame' | 'arena' | 'character_lab';
 
-function getInitialMode(): AppMode {
+function getInitialTab(): PreGameTab {
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/play')) {
-    return 'lobby';
+    return 'browser';
   }
-  return 'portal';
+  return 'menu';
 }
 
 export function App() {
-  const [mode, setMode] = useState<AppMode>(getInitialMode);
+  const [mode, setMode] = useState<AppMode>('pregame');
+  const [initialTab, setInitialTab] = useState<PreGameTab>(getInitialTab);
   const [room, setRoom] = useState<RoomStateSnapshot | null>(null);
   const [discoveredRooms, setDiscoveredRooms] = useState<RoomSummary[]>([]);
   const [flowState, setFlowState] = useState<LobbyFlowState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [remoteTransforms, setRemoteTransforms] = useState<PlayerTransformPayload[]>([]);
 
-  const navigate = (next: AppMode) => {
+  const navigate = (next: AppMode, tab?: PreGameTab) => {
+    if (tab) setInitialTab(tab);
     setMode(next);
     if (typeof window !== 'undefined' && window.history?.pushState) {
-      const targetPath = next === 'portal' ? '/' : '/play';
+      const targetPath =
+        next === 'pregame' && (tab ?? initialTab) === 'menu' ? '/' : '/play';
       if (window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
@@ -69,15 +71,15 @@ export function App() {
       <div style={{ position: 'relative', width: '100%', height: '100%' }}>
         <button
           type="button"
-          onClick={() => navigate('lobby')}
+          onClick={() => navigate('pregame', 'characters')}
           style={{
             position: 'fixed',
             bottom: 14,
             left: 14,
             zIndex: 50,
-            background: '#2d6a4f',
-            color: '#f1f5f9',
-            border: '1px solid #52b788',
+            background: '#187a59',
+            color: '#f3efe6',
+            border: '1px solid #4ee6a8',
             borderRadius: 6,
             padding: '7px 12px',
             fontSize: '0.76rem',
@@ -85,7 +87,7 @@ export function App() {
             cursor: 'pointer',
           }}
         >
-          ← Back to Lobby
+          ← Back to Characters
         </button>
         <CharacterLabScreen />
       </div>
@@ -97,53 +99,31 @@ export function App() {
       <GameArenaScreen
         session={session}
         remoteTransforms={remoteTransforms}
-        onBackToLobby={() => navigate('lobby')}
+        onBackToLobby={() => navigate('pregame', 'browser')}
         onOpenCharacterLab={() => navigate('character_lab')}
       />
     );
   }
 
-  if (mode === 'lobby') {
-    return (
-      <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-        <button
-          type="button"
-          onClick={() => navigate('portal')}
-          style={{
-            position: 'fixed',
-            top: 14,
-            left: 14,
-            zIndex: 50,
-            background: 'rgba(14, 20, 30, 0.8)',
-            color: '#cbd5e1',
-            border: '1px solid #33415c',
-            borderRadius: 6,
-            padding: '6px 11px',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          ← Downloads / Home
-        </button>
-        <MultiplayerLobbyScreen
-          session={session}
-          room={room}
-          discoveredRooms={discoveredRooms}
-          flowState={flowState}
-          errorMessage={errorMsg}
-          onEnterMatch={() => navigate('arena')}
-          onSoloTest={() => navigate('arena')}
-          onOpenCharacterLab={() => navigate('character_lab')}
-        />
-      </div>
-    );
-  }
-
   return (
-    <DistributionPortalScreen
-      onLaunchPlay={() => navigate('lobby')}
+    <PreGameLauncher
+      initialTab={initialTab}
+      session={session}
+      room={room}
+      discoveredRooms={discoveredRooms}
+      flowState={flowState}
+      errorMessage={errorMsg}
+      onEnterMatch={() => navigate('arena')}
       onOpenCharacterLab={() => navigate('character_lab')}
+      onTabChange={(t) => {
+        setInitialTab(t);
+        if (typeof window !== 'undefined' && window.history?.pushState) {
+          const targetPath = t === 'menu' ? '/' : '/play';
+          if (window.location.pathname !== targetPath) {
+            window.history.pushState({}, '', targetPath);
+          }
+        }
+      }}
     />
   );
 }

@@ -159,4 +159,35 @@ describe('Vercel Fluid Compute distributed signalling', () => {
       ['DEL', 'bb:inbox:PLAYER-1'],
     ]);
   });
+
+  it('prunes ghost rooms whose host went stale from LIST_ROOMS and rejects JOIN_ROOM on them', async () => {
+    const sharedStore = new MemoryStateStore();
+    const coord = createDistributedSignalingCoordinator({ store: sharedStore, env: {} });
+
+    const hostConn = makeConn('stale-host');
+    await coord.handleMessage(
+      hostConn,
+      JSON.stringify({ type: 'REGISTER', playerId: 'GHOST-HOST', nickname: 'OldHost' }),
+    );
+    await coord.handleMessage(hostConn, JSON.stringify({ type: 'CREATE_ROOM' }));
+    const roomId = hostConn.messages.find((m) => m.type === 'ROOM_ASSIGNED')?.roomId as string;
+
+    // Simulate host heartbeat going stale (> 90s ago)
+    const ghostClient = sharedStore.clients.get('GHOST-HOST');
+    if (ghostClient) {
+      ghostClient.lastSeenMs = Date.now() - 120_000;
+    }
+
+    const viewerConn = makeConn('viewer');
+    await coord.handleMessage(
+      viewerConn,
+      JSON.stringify({ type: 'REGISTER', playerId: 'VIEWER-1', nickname: 'Guest' }),
+    );
+    const regMsg = viewerConn.messages.find((m) => m.type === 'REGISTERED');
+    expect(regMsg?.rooms).toEqual([]);
+
+    await coord.handleMessage(viewerConn, JSON.stringify({ type: 'JOIN_ROOM', roomId }));
+    const errMsg = viewerConn.messages.find((m) => m.type === 'ERROR');
+    expect(errMsg?.code).toBe('ROOM_NOT_FOUND');
+  });
 });
