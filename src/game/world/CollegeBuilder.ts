@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 
 function createSignTexture(text: string): THREE.CanvasTexture {
@@ -38,7 +39,7 @@ export interface CollegeBundle {
  *   exterior windows oriented north-west toward the Spaceship Crash Zone)
  * - Canteen pavilion, library block, and laboratory wing
  */
-export function createMvsrCollege(): CollegeBundle {
+export function createMvsrCollege(collision?: CollisionWorld): CollegeBundle {
   const group = new THREE.Group();
   group.name = 'district_mvsr_engineering_college';
 
@@ -121,19 +122,103 @@ export function createMvsrCollege(): CollegeBundle {
   leftWall.position.set(-34, baseY + 1.2, 4);
   leftWall.castShadow = true;
   group.add(leftWall);
+  collision?.addBox('mvsr_wall_left', -34, 4, 1.1, 62, baseY, baseY + 2.6);
 
   const rightWall = new THREE.Mesh(sideWallGeo, creamMat);
   rightWall.position.set(34, baseY + 1.2, 4);
   rightWall.castShadow = true;
   group.add(rightWall);
+  collision?.addBox('mvsr_wall_right', 34, 4, 1.1, 62, baseY, baseY + 2.6);
 
   const frontSegGeo = track(new THREE.BoxGeometry(24, 2.4, 1.1));
   const frontLeft = new THREE.Mesh(frontSegGeo, creamMat);
   frontLeft.position.set(-22, baseY + 1.2, 35);
   group.add(frontLeft);
+  collision?.addBox('mvsr_wall_front_l', -22, 35, 24, 1.1, baseY, baseY + 2.6);
+
   const frontRight = new THREE.Mesh(frontSegGeo, creamMat);
   frontRight.position.set(22, baseY + 1.2, 35);
   group.add(frontRight);
+  collision?.addBox('mvsr_wall_front_r', 22, 35, 24, 1.1, baseY, baseY + 2.6);
+
+  // Gate pillars & security booth colliders
+  collision?.addBox('mvsr_gate_pillar_l', -8.5, 35, 2.6, 2.6, baseY, baseY + 6.2);
+  collision?.addBox('mvsr_gate_pillar_r', 8.5, 35, 2.6, 2.6, baseY, baseY + 6.2);
+  collision?.addBox('mvsr_security_booth', 12.2, 32, 4.2, 3.6, baseY, baseY + 3.4);
+
+  // Courtyard benches, planters & streetlights
+  const benchGeo = track(new THREE.BoxGeometry(2.6, 0.52, 0.75));
+  const planterGeo = track(new THREE.BoxGeometry(2.4, 0.75, 2.4));
+  const shrubMat = track(new THREE.MeshStandardMaterial({ color: '#397335', roughness: 0.9 }));
+  const shrubGeo = track(new THREE.IcosahedronGeometry(0.95, 0));
+  const lampPoleGeo = track(new THREE.CylinderGeometry(0.09, 0.12, 4.8, 6));
+  const lampGlowMat = track(
+    new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#fde047', emissiveIntensity: 0.4 }),
+  );
+  const lampHeadGeo = track(new THREE.BoxGeometry(0.55, 0.25, 0.55));
+
+  for (const [bx, bz] of [
+    [-11, 22],
+    [11, 22],
+    [-11, 14],
+    [11, 14],
+  ]) {
+    const bench = new THREE.Mesh(benchGeo, woodMat);
+    bench.position.set(bx, baseY + 0.36, bz);
+    bench.castShadow = true;
+    group.add(bench);
+    collision?.addBox(`mvsr_bench_${bx}_${bz}`, bx, bz, 2.6, 0.75, baseY, baseY + 0.9);
+  }
+
+  for (const [px, pz] of [
+    [-13.5, 28],
+    [13.5, 28],
+    [-7.5, 5],
+    [7.5, 5],
+  ]) {
+    const planter = new THREE.Mesh(planterGeo, terracottaMat);
+    planter.position.set(px, baseY + 0.38, pz);
+    group.add(planter);
+    const bush = new THREE.Mesh(shrubGeo, shrubMat);
+    bush.position.set(px, baseY + 1.15, pz);
+    group.add(bush);
+    collision?.addBox(`mvsr_planter_${px}_${pz}`, px, pz, 2.4, 2.4, baseY, baseY + 1.2);
+
+    const pole = new THREE.Mesh(lampPoleGeo, darkTrimMat);
+    pole.position.set(px + (px < 0 ? -1.8 : 1.8), baseY + 2.4, pz);
+    group.add(pole);
+    const head = new THREE.Mesh(lampHeadGeo, lampGlowMat);
+    head.position.set(px + (px < 0 ? -1.8 : 1.8), baseY + 4.9, pz);
+    group.add(head);
+  }
+
+  // Dynamic pushable courtyard wooden crates (physical prop foundation)
+  const crateGeo = track(new THREE.BoxGeometry(0.9, 0.9, 0.9));
+  for (const [idx, [cx, cz]] of (
+    [
+      [4.5, 26],
+      [-4.2, 24],
+    ] as Array<[number, number]>
+  ).entries()) {
+    const crate = new THREE.Mesh(crateGeo, woodMat);
+    crate.position.set(cx, baseY + 0.55, cz);
+    crate.castShadow = true;
+    crate.receiveShadow = true;
+    group.add(crate);
+    collision?.addDynamicProp({
+      id: `mvsr_crate_${idx}`,
+      mesh: crate,
+      x: cx,
+      y: baseY + 0.55,
+      z: cz,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      radius: 0.52,
+      halfHeight: 0.45,
+      mass: 1.4,
+    });
+  }
 
   // 3. Multi-storey Main Academic Building (3 floors)
   const mainBlock = new THREE.Mesh(track(new THREE.BoxGeometry(42, 12.6, 16)), creamMat);
@@ -141,6 +226,7 @@ export function createMvsrCollege(): CollegeBundle {
   mainBlock.castShadow = true;
   mainBlock.receiveShadow = true;
   group.add(mainBlock);
+  collision?.addBox('mvsr_main_academic', 0, -12, 42, 16, baseY, baseY + 13);
 
   // Horizontal terracotta floor bands & parapet
   const bandGeo = track(new THREE.BoxGeometry(43.2, 0.7, 17));
@@ -192,18 +278,22 @@ export function createMvsrCollege(): CollegeBundle {
   rFloor.receiveShadow = true;
   roomGroup.add(rFloor);
 
-  // Back wall (south) with doorway opening
+  // Back wall (south) with open walkable doorway between x=+1.7 and x=+3.7
   const backW1 = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 3.8, 0.35)), creamMat);
   backW1.position.set(-1.9, 1.9, 4.3);
   roomGroup.add(backW1);
+  collision?.addBox('mvsr_class_south_l', -22 - 1.9, 10 + 4.3, 7.2, 0.35, baseY, baseY + 3.8);
+
   const backW2 = new THREE.Mesh(track(new THREE.BoxGeometry(1.8, 3.8, 0.35)), creamMat);
   backW2.position.set(4.6, 1.9, 4.3);
   roomGroup.add(backW2);
+  collision?.addBox('mvsr_class_south_r', -22 + 4.6, 10 + 4.3, 1.8, 0.35, baseY, baseY + 3.8);
 
   // East wall with blackboard
   const eastW = new THREE.Mesh(track(new THREE.BoxGeometry(0.35, 3.8, 9)), creamMat);
   eastW.position.set(5.35, 1.9, 0);
   roomGroup.add(eastW);
+  collision?.addBox('mvsr_class_east', -22 + 5.35, 10, 0.35, 9, baseY, baseY + 3.8);
 
   const board = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 1.5, 4.4)), boardMat);
   board.position.set(5.1, 2.0, 0);
@@ -213,9 +303,16 @@ export function createMvsrCollege(): CollegeBundle {
   const northLow = new THREE.Mesh(track(new THREE.BoxGeometry(11, 1.1, 0.35)), creamMat);
   northLow.position.set(0, 0.55, -4.3);
   roomGroup.add(northLow);
+  collision?.addBox('mvsr_class_north', -22, 10 - 4.3, 11, 0.35, baseY, baseY + 3.8);
+
   const northGlass = new THREE.Mesh(track(new THREE.BoxGeometry(9.6, 1.9, 0.12)), glassMat);
   northGlass.position.set(0, 2.05, -4.3);
   roomGroup.add(northGlass);
+
+  // Ceiling light fixture
+  const lightBar = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.12, 0.35)), lampGlowMat);
+  lightBar.position.set(0, 3.62, 0);
+  roomGroup.add(lightBar);
 
   const roof = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 0.4, 9.6)), terracottaMat);
   roof.position.set(0, 3.9, 0);
@@ -249,6 +346,7 @@ export function createMvsrCollege(): CollegeBundle {
   canteen.position.set(22, baseY + 2.0, 14);
   canteen.castShadow = true;
   group.add(canteen);
+  collision?.addBox('mvsr_canteen', 22, 14, 12, 9, baseY, baseY + 4.4);
   const canteenRoof = new THREE.Mesh(track(new THREE.BoxGeometry(13.2, 0.45, 10.2)), terracottaMat);
   canteenRoof.position.set(22, baseY + 4.2, 14);
   group.add(canteenRoof);
@@ -257,6 +355,7 @@ export function createMvsrCollege(): CollegeBundle {
   library.position.set(24, baseY + 3.8, -4);
   library.castShadow = true;
   group.add(library);
+  collision?.addBox('mvsr_library', 24, -4, 14, 10, baseY, baseY + 8.0);
   const libRoof = new THREE.Mesh(track(new THREE.BoxGeometry(15, 0.6, 11)), terracottaMat);
   libRoof.position.set(24, baseY + 7.8, -4);
   group.add(libRoof);
@@ -265,6 +364,7 @@ export function createMvsrCollege(): CollegeBundle {
   labWing.position.set(-25, baseY + 3.6, -12);
   labWing.castShadow = true;
   group.add(labWing);
+  collision?.addBox('mvsr_lab_wing', -25, -12, 12, 10, baseY, baseY + 7.6);
   const labRoof = new THREE.Mesh(track(new THREE.BoxGeometry(13, 0.55, 11)), darkTrimMat);
   labRoof.position.set(-25, baseY + 7.4, -12);
   group.add(labRoof);

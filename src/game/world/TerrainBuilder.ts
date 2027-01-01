@@ -94,6 +94,7 @@ export function isOnLand(x: number, z: number): boolean {
 export interface TerrainBundle {
   group: THREE.Group;
   oceanMesh: THREE.Mesh;
+  update: (timeSec: number) => void;
   dispose: () => void;
 }
 
@@ -136,9 +137,10 @@ export function createTerrainAndOcean(): TerrainBundle {
       tmp.copy(cGrassMid).lerp(cRock, smoothstep(11.5, 19.5, y));
     } else {
       const n = 0.5 + 0.5 * Math.sin(x * 0.045) * Math.cos(z * 0.045);
-      tmp.copy(cGrassLow).lerp(cGrassMid, n * 0.7);
-      if (y > 7.0) {
-        tmp.lerp(cEarth, smoothstep(7.0, 11.0, y) * 0.45);
+      const micro = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(x * 0.17 + z * 0.13));
+      tmp.copy(cGrassLow).lerp(cGrassMid, n * 0.72).multiplyScalar(micro);
+      if (y > 6.8) {
+        tmp.lerp(cEarth, smoothstep(6.8, 11.0, y) * 0.48);
       }
     }
 
@@ -169,13 +171,14 @@ export function createTerrainAndOcean(): TerrainBundle {
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Tropical blue-green surrounding ocean
-  const oceanGeo = new THREE.PlaneGeometry(WORLD_CONFIG.oceanSize, WORLD_CONFIG.oceanSize, 1, 1);
+  // Tropical blue-green surrounding ocean with gentle animated wave surface
+  const oceanGeo = new THREE.PlaneGeometry(WORLD_CONFIG.oceanSize, WORLD_CONFIG.oceanSize, 28, 28);
   oceanGeo.rotateX(-Math.PI / 2);
+  const oceanBaseY = new Float32Array((oceanGeo.attributes.position as THREE.BufferAttribute).count);
   const oceanMat = new THREE.MeshStandardMaterial({
-    color: '#1b6d88',
-    roughness: 0.24,
-    metalness: 0.16,
+    color: '#196f8c',
+    roughness: 0.22,
+    metalness: 0.18,
     transparent: true,
     opacity: 0.88,
   });
@@ -184,6 +187,19 @@ export function createTerrainAndOcean(): TerrainBundle {
   oceanMesh.position.y = WORLD_CONFIG.seaLevel;
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
+
+  // Subtle shoreline foam ring around the island perimeter
+  const foamGeo = new THREE.RingGeometry(212, 248, 64);
+  foamGeo.rotateX(-Math.PI / 2);
+  const foamMat = new THREE.MeshBasicMaterial({
+    color: '#d8f1f7',
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+  });
+  const foamRing = new THREE.Mesh(foamGeo, foamMat);
+  foamRing.position.y = WORLD_CONFIG.seaLevel + 0.08;
+  group.add(foamRing);
 
   // Secluded Hidden Wilderness lake surface
   const lakeGeo = new THREE.CircleGeometry(24, 32);
@@ -200,14 +216,31 @@ export function createTerrainAndOcean(): TerrainBundle {
   lakeMesh.name = 'wilderness_lake';
   group.add(lakeMesh);
 
+  const oceanPos = oceanGeo.attributes.position as THREE.BufferAttribute;
+  const update = (timeSec: number) => {
+    for (let i = 0; i < oceanPos.count; i++) {
+      const ox = oceanPos.getX(i);
+      const oz = oceanPos.getZ(i);
+      const wave =
+        Math.sin(ox * 0.025 + timeSec * 1.1) * 0.22 +
+        Math.cos(oz * 0.022 + timeSec * 0.85) * 0.18;
+      oceanPos.setY(i, oceanBaseY[i] + wave);
+    }
+    oceanPos.needsUpdate = true;
+    foamMat.opacity = 0.14 + Math.sin(timeSec * 0.9) * 0.05;
+  };
+
   return {
     group,
     oceanMesh,
+    update,
     dispose: () => {
       geo.dispose();
       terrainMat.dispose();
       oceanGeo.dispose();
       oceanMat.dispose();
+      foamGeo.dispose();
+      foamMat.dispose();
       lakeGeo.dispose();
       lakeMat.dispose();
     },

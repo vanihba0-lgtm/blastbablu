@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { ISLAND_ROADS, type RoadDefinition } from './WorldConfig';
 
@@ -54,7 +55,7 @@ export interface RoadNetworkBundle {
   dispose: () => void;
 }
 
-export function createRoadNetwork(): RoadNetworkBundle {
+export function createRoadNetwork(collision?: CollisionWorld): RoadNetworkBundle {
   const group = new THREE.Group();
   group.name = 'island_road_network';
 
@@ -112,6 +113,7 @@ export function createRoadNetwork(): RoadNetworkBundle {
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     poles.setMatrixAt(i, dummy.matrix);
+    collision?.addCylinder(`pole_${i}`, p.x, p.z, 0.22, p.y, p.y + 6.2);
   }
   poles.instanceMatrix.needsUpdate = true;
   group.add(poles);

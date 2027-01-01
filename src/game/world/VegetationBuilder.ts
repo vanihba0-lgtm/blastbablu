@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createSeededRandom, ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
 
 export interface VegetationBundle {
   group: THREE.Group;
+  updateWind: (timeSec: number) => void;
   dispose: () => void;
 }
 
@@ -24,10 +26,14 @@ function isClearOfStructures(x: number, z: number): boolean {
 }
 
 /**
- * High-performance InstancedMesh vegetation & rock scatter across the entire island.
- * Uses only 6 draw calls total for hundreds of trees, palms, bushes, and boulders.
+ * Upgraded tropical vegetation & rock scatter using InstancedMesh for high performance:
+ * - Multi-cluster broadleaf canopies (3 offset layered crowns per tree, varied greens)
+ * - Curved 6-frond coconut palms along beaches & coastal settlements
+ * - Bushes, undergrowth, and weathered rocky outcrops
+ * - Gentle environmental wind sway on foliage groups
+ * - Registers solid trunk & boulder cylinder colliders in CollisionWorld
  */
-export function createIslandVegetation(): VegetationBundle {
+export function createIslandVegetation(collision?: CollisionWorld): VegetationBundle {
   const group = new THREE.Group();
   group.name = 'island_vegetation';
   const rand = createSeededRandom(WORLD_CONFIG.seed + 303);
@@ -41,7 +47,6 @@ export function createIslandVegetation(): VegetationBundle {
   const bushTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
   const rockTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
 
-  // Broadleaf tropical trees (heavier density in Deep Green Forest)
   for (let i = 0; i < 420; i++) {
     const inForest = i < 190;
     const x = inForest
@@ -55,7 +60,6 @@ export function createIslandVegetation(): VegetationBundle {
     treeTransforms.push({ x, y, z, s: 0.78 + rand() * 0.72, r: rand() * Math.PI * 2 });
   }
 
-  // Coconut palms around coastal belt and edges
   for (let i = 0; i < 110; i++) {
     const nearCoast = i < 55;
     const x = nearCoast
@@ -69,7 +73,6 @@ export function createIslandVegetation(): VegetationBundle {
     palmTransforms.push({ x, y, z, s: 0.85 + rand() * 0.5, r: rand() * Math.PI * 2 });
   }
 
-  // Undergrowth bushes
   for (let i = 0; i < 240; i++) {
     const x = (rand() - 0.5) * 420;
     const z = (rand() - 0.5) * 420;
@@ -78,7 +81,6 @@ export function createIslandVegetation(): VegetationBundle {
     bushTransforms.push({ x, y, z, s: 0.65 + rand() * 0.85, r: rand() * Math.PI * 2 });
   }
 
-  // Highland & shoreline boulders
   for (let i = 0; i < 140; i++) {
     const onHighland = i < 70;
     const x = onHighland
@@ -94,41 +96,67 @@ export function createIslandVegetation(): VegetationBundle {
 
   const dummy = new THREE.Object3D();
 
-  // Broadleaf trunks & canopies
-  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.48, 5.2, 6);
+  // Broadleaf trunks + 3-cluster layered canopies for natural non-spherical silhouettes
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, 5.4, 7);
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c432c', roughness: 0.94 });
-  const canopyGeo = new THREE.DodecahedronGeometry(3.2, 1);
-  const canopyMat = new THREE.MeshStandardMaterial({ color: '#2d6332', roughness: 0.88 });
+  const canopyGeo = new THREE.IcosahedronGeometry(2.35, 1);
+  const canopyMainMat = new THREE.MeshStandardMaterial({ color: '#2d6332', roughness: 0.88 });
+  const canopyLightMat = new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 0.86 });
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
-  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeTransforms.length);
+  const canopyA = new THREE.InstancedMesh(canopyGeo, canopyMainMat, treeTransforms.length);
+  const canopyB = new THREE.InstancedMesh(canopyGeo, canopyLightMat, treeTransforms.length);
+  const canopyC = new THREE.InstancedMesh(canopyGeo, canopyMainMat, treeTransforms.length);
   trunks.castShadow = true;
-  canopies.castShadow = true;
-  canopies.receiveShadow = true;
+  canopyA.castShadow = true;
+  canopyB.castShadow = true;
+  canopyA.receiveShadow = true;
+
   for (let i = 0; i < treeTransforms.length; i++) {
     const t = treeTransforms[i];
-    dummy.position.set(t.x, t.y + 2.4 * t.s, t.z);
+    dummy.position.set(t.x, t.y + 2.5 * t.s, t.z);
     dummy.rotation.set(0, t.r, 0);
     dummy.scale.setScalar(t.s);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(t.x, t.y + 6.2 * t.s, t.z);
-    dummy.scale.set(t.s * 1.1, t.s * 0.88, t.s * 1.05);
+    // Lower broad cluster
+    dummy.position.set(t.x + Math.cos(t.r) * 1.1 * t.s, t.y + 5.6 * t.s, t.z + Math.sin(t.r) * 1.1 * t.s);
+    dummy.scale.set(t.s * 1.18, t.s * 0.72, t.s * 1.05);
     dummy.updateMatrix();
-    canopies.setMatrixAt(i, dummy.matrix);
+    canopyA.setMatrixAt(i, dummy.matrix);
+
+    // Upper sunlit cluster
+    dummy.position.set(t.x - Math.sin(t.r) * 0.85 * t.s, t.y + 7.1 * t.s, t.z + Math.cos(t.r) * 0.85 * t.s);
+    dummy.scale.set(t.s * 0.92, t.s * 0.78, t.s * 0.96);
+    dummy.updateMatrix();
+    canopyB.setMatrixAt(i, dummy.matrix);
+
+    // Side counterweight cluster
+    dummy.position.set(t.x - Math.cos(t.r) * 1.2 * t.s, t.y + 5.9 * t.s, t.z - Math.sin(t.r) * 1.2 * t.s);
+    dummy.scale.set(t.s * 0.88, t.s * 0.68, t.s * 0.9);
+    dummy.updateMatrix();
+    canopyC.setMatrixAt(i, dummy.matrix);
+
+    collision?.addCylinder(`tree_${i}`, t.x, t.z, 0.52 * t.s, t.y, t.y + 5.5 * t.s);
   }
   trunks.instanceMatrix.needsUpdate = true;
-  canopies.instanceMatrix.needsUpdate = true;
-  group.add(trunks, canopies);
+  canopyA.instanceMatrix.needsUpdate = true;
+  canopyB.instanceMatrix.needsUpdate = true;
+  canopyC.instanceMatrix.needsUpdate = true;
 
-  // Coconut palms
-  const palmTrunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 8.6, 6);
-  const palmCrownGeo = new THREE.ConeGeometry(3.2, 2.2, 7);
-  const palmCrownMat = new THREE.MeshStandardMaterial({ color: '#4c8032', roughness: 0.86 });
+  const foliageSwayGroup = new THREE.Group();
+  foliageSwayGroup.add(canopyA, canopyB, canopyC);
+  group.add(trunks, foliageSwayGroup);
+
+  // Coconut palms with 6 arching radiating frond blades
+  const palmTrunkGeo = new THREE.CylinderGeometry(0.2, 0.36, 8.6, 6);
+  const frondGeo = new THREE.BoxGeometry(0.7, 0.09, 3.6);
+  const palmCrownMat = new THREE.MeshStandardMaterial({ color: '#4c8234', roughness: 0.84 });
   const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, trunkMat, palmTransforms.length);
-  const palmCrowns = new THREE.InstancedMesh(palmCrownGeo, palmCrownMat, palmTransforms.length);
+  const palmFronds = new THREE.InstancedMesh(frondGeo, palmCrownMat, palmTransforms.length * 6);
   palmTrunks.castShadow = true;
+
   for (let i = 0; i < palmTransforms.length; i++) {
     const t = palmTransforms[i];
     dummy.position.set(t.x, t.y + 4.1 * t.s, t.z);
@@ -137,57 +165,75 @@ export function createIslandVegetation(): VegetationBundle {
     dummy.updateMatrix();
     palmTrunks.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(t.x, t.y + 8.4 * t.s, t.z);
-    dummy.rotation.set(0, t.r, Math.PI);
-    dummy.scale.setScalar(t.s);
-    dummy.updateMatrix();
-    palmCrowns.setMatrixAt(i, dummy.matrix);
+    for (let f = 0; f < 6; f++) {
+      const ang = t.r + (f / 6) * Math.PI * 2;
+      const fx = t.x + Math.sin(ang) * 1.65 * t.s;
+      const fz = t.z + Math.cos(ang) * 1.65 * t.s;
+      dummy.position.set(fx, t.y + 8.3 * t.s, fz);
+      dummy.rotation.set(0.42, ang, 0);
+      dummy.scale.setScalar(t.s);
+      dummy.updateMatrix();
+      palmFronds.setMatrixAt(i * 6 + f, dummy.matrix);
+    }
+
+    collision?.addCylinder(`palm_${i}`, t.x, t.z, 0.36 * t.s, t.y, t.y + 8.5 * t.s);
   }
   palmTrunks.instanceMatrix.needsUpdate = true;
-  palmCrowns.instanceMatrix.needsUpdate = true;
-  group.add(palmTrunks, palmCrowns);
+  palmFronds.instanceMatrix.needsUpdate = true;
+  group.add(palmTrunks, palmFronds);
 
-  // Bushes
-  const bushGeo = new THREE.DodecahedronGeometry(1.15, 0);
+  // Undergrowth bushes (non-solid so players can brush through foliage naturally)
+  const bushGeo = new THREE.IcosahedronGeometry(1.1, 0);
   const bushMat = new THREE.MeshStandardMaterial({ color: '#3b7338', roughness: 0.92 });
   const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushTransforms.length);
   for (let i = 0; i < bushTransforms.length; i++) {
     const b = bushTransforms[i];
     dummy.position.set(b.x, b.y + 0.5 * b.s, b.z);
     dummy.rotation.set(0, b.r, 0);
-    dummy.scale.set(b.s * 1.25, b.s * 0.72, b.s * 1.15);
+    dummy.scale.set(b.s * 1.35, b.s * 0.68, b.s * 1.18);
     dummy.updateMatrix();
     bushes.setMatrixAt(i, dummy.matrix);
   }
   bushes.instanceMatrix.needsUpdate = true;
   group.add(bushes);
 
-  // Rocks
-  const rockGeo = new THREE.DodecahedronGeometry(1.4, 0);
+  // Solid weathered rocks & highland boulders
+  const rockGeo = new THREE.DodecahedronGeometry(1.4, 1);
   const rockMat = new THREE.MeshStandardMaterial({ color: '#75787b', roughness: 0.95 });
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockTransforms.length);
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   for (let i = 0; i < rockTransforms.length; i++) {
     const r = rockTransforms[i];
-    dummy.position.set(r.x, r.y + 0.4 * r.s, r.z);
+    dummy.position.set(r.x, r.y + 0.35 * r.s, r.z);
     dummy.rotation.set(r.r * 0.3, r.r, r.r * 0.2);
-    dummy.scale.set(r.s * 1.2, r.s * 0.75, r.s);
+    dummy.scale.set(r.s * 1.25, r.s * 0.72, r.s * 1.05);
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
+    collision?.addCylinder(`rock_${i}`, r.x, r.z, 1.35 * r.s, r.y - 0.5, r.y + 1.6 * r.s);
   }
   rocks.instanceMatrix.needsUpdate = true;
   group.add(rocks);
 
+  const updateWind = (timeSec: number) => {
+    const gust = 0.012 + Math.sin(timeSec * 0.55) * 0.008;
+    foliageSwayGroup.rotation.z = Math.sin(timeSec * 1.15) * gust;
+    foliageSwayGroup.rotation.x = Math.cos(timeSec * 0.85) * gust * 0.7;
+    palmFronds.position.x = Math.sin(timeSec * 1.4) * 0.14;
+    palmFronds.position.z = Math.cos(timeSec * 1.05) * 0.09;
+  };
+
   return {
     group,
+    updateWind,
     dispose: () => {
       trunkGeo.dispose();
       trunkMat.dispose();
       canopyGeo.dispose();
-      canopyMat.dispose();
+      canopyMainMat.dispose();
+      canopyLightMat.dispose();
       palmTrunkGeo.dispose();
-      palmCrownGeo.dispose();
+      frondGeo.dispose();
       palmCrownMat.dispose();
       bushGeo.dispose();
       bushMat.dispose();

@@ -72,12 +72,32 @@ export class ArenaEngine {
     this.onHudUpdate = options.onHudUpdate;
     this.onLocalTransform = options.onLocalTransform;
 
+    // Build deterministic continuous island world (8 districts + MVSR campus + CollisionWorld)
+    this.islandWorld = createIslandWorld();
+
     this.controller = new PlayerController({
       ...DEFAULT_PLAYER_MOVEMENT_CONFIG,
       arenaHalfSize: WORLD_CONFIG.playableHalfSize,
       spawnX: PLAYER_SPAWN_POINT.x,
       spawnZ: PLAYER_SPAWN_POINT.z,
+      minGroundY: WORLD_CONFIG.seaLevel + 0.05,
       getGroundHeight: sampleIslandHeight,
+      resolveCollision: (x, y, z, radius, height) => {
+        const stat = this.islandWorld.collisionWorld.resolveStaticCollisions(x, y, z, radius, height);
+        const remotes = Array.from(this.remoteAvatars.values()).map((a) => ({
+          x: a.group.position.x,
+          y: a.group.position.y,
+          z: a.group.position.z,
+        }));
+        return this.islandWorld.collisionWorld.resolveRemotePlayerCollisions(
+          stat.x,
+          y,
+          stat.z,
+          radius,
+          height,
+          remotes,
+        );
+      },
     });
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -114,11 +134,8 @@ export class ArenaEngine {
     sun.shadow.camera.far = 520;
     this.scene.add(sun);
 
-    // Build deterministic continuous island world (8 districts + MVSR campus)
-    this.islandWorld = createIslandWorld();
+    // Attach island world to the active scene
     this.scene.add(this.islandWorld.group);
-
-    // Interactable beacon test marker near MVSR campus entrance
     const beaconY = sampleIslandHeight(PLAYER_SPAWN_POINT.x, PLAYER_SPAWN_POINT.z - 8);
     this.interactBeacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.48, 0),
@@ -277,6 +294,17 @@ export class ArenaEngine {
     }
 
     const s = this.controller.getState();
+    this.islandWorld.update(now * 0.001);
+    this.islandWorld.collisionWorld.updateDynamicProps(
+      dt,
+      s.x,
+      s.y,
+      s.z,
+      s.vx,
+      s.vz,
+      DEFAULT_PLAYER_MOVEMENT_CONFIG.playerRadius ?? 0.42,
+      sampleIslandHeight,
+    );
     this.playerGroup.position.set(s.x, s.y, s.z);
     this.playerGroup.rotation.y = s.facingYaw;
     this.updateCamera(s);

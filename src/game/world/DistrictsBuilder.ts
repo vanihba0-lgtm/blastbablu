@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createSeededRandom, ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
 
@@ -20,7 +21,7 @@ export interface DistrictsBundle {
  * - District 07: Spaceship Crash Zone (crater ring, tilted alien wreckage blockout, crystals)
  * - District 08: Hidden Wilderness (stone ruins, cave mouth arch)
  */
-export function createRemainingDistricts(): DistrictsBundle {
+export function createRemainingDistricts(collision?: CollisionWorld): DistrictsBundle {
   const group = new THREE.Group();
   group.name = 'island_districts';
   const rand = createSeededRandom(WORLD_CONFIG.seed + 77);
@@ -88,6 +89,13 @@ export function createRemainingDistricts(): DistrictsBundle {
     body.receiveShadow = true;
     hGroup.add(body);
 
+    // Subtle door frame accent for grounded architectural feel
+    const door = new THREE.Mesh(track(new THREE.BoxGeometry(1.1, 2.1, 0.14)), woodMat);
+    door.position.set(0, 1.05, d * 0.5 + 0.04);
+    hGroup.add(door);
+
+    collision?.addBox(`village_house_${i}`, x, z, w, d, y, y + h + 1.5);
+
     if (kind === 'tiled') {
       const roof = new THREE.Mesh(track(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.4, 4)), tileRoofMat);
       roof.position.y = h + 1.15;
@@ -118,7 +126,8 @@ export function createRemainingDistricts(): DistrictsBundle {
     [10, -4],
     [-10, 10],
   ];
-  for (const [ox, oz] of hutSpots) {
+  for (let i = 0; i < hutSpots.length; i++) {
+    const [ox, oz] = hutSpots[i];
     const x = coastal.centerX + ox;
     const z = coastal.centerZ + oz;
     const y = Math.max(0.4, sampleIslandHeight(x, z));
@@ -129,6 +138,7 @@ export function createRemainingDistricts(): DistrictsBundle {
     const roof = new THREE.Mesh(track(new THREE.ConeGeometry(3.8, 2.2, 6)), thatchMat);
     roof.position.set(x, y + 4.0, z);
     coastalGroup.add(roof);
+    collision?.addBox(`coastal_hut_${i}`, x, z, 4.8, 4.4, y, y + 4.2);
   }
 
   // Wooden pier extending toward the ocean
@@ -168,16 +178,19 @@ export function createRemainingDistricts(): DistrictsBundle {
   wh1.position.set(ind.centerX - 10, indY + 4.1, ind.centerZ - 10);
   wh1.castShadow = true;
   indGroup.add(wh1);
+  collision?.addBox('ind_warehouse_1', ind.centerX - 10, ind.centerZ - 10, 20, 12, indY, indY + 8.5);
 
   const wh2 = new THREE.Mesh(track(new THREE.BoxGeometry(14, 6.5, 16)), concreteMat);
   wh2.position.set(ind.centerX + 14, indY + 3.25, ind.centerZ + 6);
   wh2.castShadow = true;
   indGroup.add(wh2);
+  collision?.addBox('ind_warehouse_2', ind.centerX + 14, ind.centerZ + 6, 14, 16, indY, indY + 6.8);
 
   // Elevated water tower landmark
   const towerLegs = new THREE.Mesh(track(new THREE.CylinderGeometry(1.8, 2.8, 12, 6)), rustMetalMat);
   towerLegs.position.set(ind.centerX + 16, indY + 6, ind.centerZ - 14);
   indGroup.add(towerLegs);
+  collision?.addCylinder('ind_water_tower', ind.centerX + 16, ind.centerZ - 14, 2.8, indY, indY + 14);
   const tank = new THREE.Mesh(track(new THREE.CylinderGeometry(3.2, 3.2, 4.2, 12)), concreteMat);
   tank.position.set(ind.centerX + 16, indY + 13.8, ind.centerZ - 14);
   tank.castShadow = true;
@@ -196,6 +209,7 @@ export function createRemainingDistricts(): DistrictsBundle {
   hull.rotation.set(0.45, 0.3, -0.55);
   hull.castShadow = true;
   crashGroup.add(hull);
+  collision?.addCylinder('crash_hull', crash.centerX, crash.centerZ, 8.5, crashY - 1, crashY + 10);
 
   // Glowing alien debris crystals around crater floor
   const crystalGeo = track(new THREE.OctahedronGeometry(1.2, 0));
@@ -226,6 +240,7 @@ export function createRemainingDistricts(): DistrictsBundle {
     pillar.position.set(rx + offset, ry + 3.1, rz);
     pillar.castShadow = true;
     wildGroup.add(pillar);
+    collision?.addBox(`ruin_pillar_${offset}`, rx + offset, rz, 1.8, 1.8, ry, ry + 6.4);
   }
   const lintel = new THREE.Mesh(track(new THREE.BoxGeometry(9.6, 1.4, 2.2)), stoneMat);
   lintel.position.set(rx, ry + 6.6, rz);
