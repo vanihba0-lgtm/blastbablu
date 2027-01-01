@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArenaEngine, type ArenaHudSnapshot } from '../game/core/ArenaEngine';
+import { ArenaEngine, type ArenaHudSnapshot, type GraphicsQuality } from '../game/core/ArenaEngine';
 import { DesktopInputAdapter } from '../game/input/DesktopInputAdapter';
 import { InputManager } from '../game/input/InputManager';
 import { DEFAULT_INPUT_SENSITIVITY } from '../game/input/InputTypes';
@@ -35,6 +35,9 @@ export function GameArenaScreen({
   const [handedness, setHandedness] = useState<'right' | 'left'>('right');
   const [controlScale, setControlScale] = useState(1.0);
   const [touchSens, setTouchSens] = useState(DEFAULT_INPUT_SENSITIVITY.touchLookSensitivity);
+  const [quality, setQuality] = useState<GraphicsQuality>('high');
+  const [districtBanner, setDistrictBanner] = useState<string | null>(null);
+  const lastDistrictRef = useRef<string>('');
 
   const [hud, setHud] = useState<ArenaHudSnapshot>({
     ammo: 12,
@@ -69,7 +72,13 @@ export function GameArenaScreen({
     const engine = new ArenaEngine({
       container: el,
       inputManager,
-      onHudUpdate: (snapshot) => setHud(snapshot),
+      onHudUpdate: (snapshot) => {
+        setHud(snapshot);
+        if (snapshot.districtName && snapshot.districtName !== lastDistrictRef.current) {
+          lastDistrictRef.current = snapshot.districtName;
+          setDistrictBanner(snapshot.districtName);
+        }
+      },
       onLocalTransform: (t) => session?.submitLocalTransform(t),
     });
     engineRef.current = engine;
@@ -117,12 +126,31 @@ export function GameArenaScreen({
     }
   }, [paused, inputManager]);
 
+  useEffect(() => {
+    if (!districtBanner) return;
+    const t = window.setTimeout(() => setDistrictBanner(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [districtBanner]);
+
+  const handleQualityChange = (q: GraphicsQuality) => {
+    setQuality(q);
+    engineRef.current?.setQuality(q);
+  };
+
   const isMobile = platform.primaryInputMode === 'mobile';
   const showRotatePrompt = isMobile && platform.orientation === 'portrait';
 
   return (
     <div className="arena-shell">
       <div className="arena-viewport" ref={mountRef} />
+
+      {/* Smooth District Entry Banner */}
+      {!paused && !showRotatePrompt && districtBanner && (
+        <div className="arena-district-banner" key={districtBanner} aria-live="polite">
+          <span className="arena-district-kicker">ENTERING REGION</span>
+          <span className="arena-district-name">{districtBanner}</span>
+        </div>
+      )}
 
       {/* Minimal shared tactical crosshair */}
       {!paused && !showRotatePrompt && (
@@ -191,6 +219,19 @@ export function GameArenaScreen({
               Input Mode: <strong>{isMobile ? 'Mobile Touch (BATTLEGLYPH)' : 'Desktop (Keyboard + Mouse)'}</strong>
               {platform.isHybridTouchLaptop ? ' · Hybrid touch laptop detected' : ''}
             </p>
+
+            <div className="arena-quality-row" role="group" aria-label="Graphics quality">
+              {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className={`arena-quality-btn ${quality === q ? 'active' : ''}`}
+                  onClick={() => handleQualityChange(q)}
+                >
+                  {q.toUpperCase()}
+                </button>
+              ))}
+            </div>
 
             {isMobile && (
               <div className="arena-mobile-settings">

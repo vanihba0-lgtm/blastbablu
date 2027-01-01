@@ -11,6 +11,10 @@ import {
   WORLD_CONFIG,
 } from '../world/IslandWorld';
 
+import { createTropicalSky, type SkySystemBundle } from '../world/SkySystem';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
 export interface ArenaHudSnapshot {
   ammo: number;
   maxAmmo: number;
@@ -48,6 +52,8 @@ export class ArenaEngine {
   private input: InputManager;
   private controller: PlayerController;
   private islandWorld: IslandWorldBundle;
+  private skySystem: SkySystemBundle;
+  private sunLight: THREE.DirectionalLight;
   private onHudUpdate?: (snapshot: ArenaHudSnapshot) => void;
   private onLocalTransform?: (transform: Omit<PlayerTransformPayload, 'playerId' | 'characterId'>) => void;
 
@@ -106,11 +112,12 @@ export class ArenaEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#9fd0eb');
-    this.scene.fog = new THREE.Fog('#c6e3f2', 110, 460);
+    this.scene.fog = new THREE.FogExp2('#c4e0f0', 0.0024);
 
     this.camera = new THREE.PerspectiveCamera(
       58,
@@ -119,20 +126,27 @@ export class ArenaEngine {
       900,
     );
 
-    // Warm tropical South Indian daylight lighting
-    const hemi = new THREE.HemisphereLight('#d9eeff', '#5d734f', 1.25);
+    // Procedural tropical sky dome & drifting clouds
+    this.skySystem = createTropicalSky();
+    this.scene.add(this.skySystem.group);
+
+    // Balanced daylight illumination with soft sky/ground bounce & shadow acne guards
+    const hemi = new THREE.HemisphereLight('#d6ecff', '#5c6b54', 1.18);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff1d1', 2.2);
+    const sun = new THREE.DirectionalLight('#fff2d4', 2.35);
     sun.position.set(140, 190, 110);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -180;
-    sun.shadow.camera.right = 180;
-    sun.shadow.camera.top = 180;
-    sun.shadow.camera.bottom = -180;
+    sun.shadow.bias = -0.00045;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.camera.left = -185;
+    sun.shadow.camera.right = 185;
+    sun.shadow.camera.top = 185;
+    sun.shadow.camera.bottom = -185;
     sun.shadow.camera.far = 520;
     this.scene.add(sun);
+    this.sunLight = sun;
 
     // Attach island world to the active scene
     this.scene.add(this.islandWorld.group);
@@ -140,10 +154,10 @@ export class ArenaEngine {
     this.interactBeacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.48, 0),
       new THREE.MeshStandardMaterial({
-        color: '#86efac',
-        emissive: '#22c55e',
-        emissiveIntensity: 0.55,
-        roughness: 0.3,
+        color: '#56d9ff',
+        emissive: '#326bff',
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
       }),
     );
     this.interactBeacon.position.set(PLAYER_SPAWN_POINT.x, beaconY + 1.25, PLAYER_SPAWN_POINT.z - 8);
@@ -186,6 +200,33 @@ export class ArenaEngine {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+  }
+
+  /**
+   * Real renderer quality scaling (pixel ratio + shadow map toggle/resolution).
+   */
+  setQuality(quality: GraphicsQuality): void {
+    const dpr = window.devicePixelRatio || 1;
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.sunLight.castShadow = false;
+    } else if (quality === 'medium') {
+      this.renderer.setPixelRatio(Math.min(dpr, 1.35));
+      this.renderer.shadowMap.enabled = true;
+      this.sunLight.castShadow = true;
+      this.sunLight.shadow.mapSize.set(1024, 1024);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    } else {
+      this.renderer.setPixelRatio(Math.min(dpr, 2));
+      this.renderer.shadowMap.enabled = true;
+      this.sunLight.castShadow = true;
+      this.sunLight.shadow.mapSize.set(2048, 2048);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this.handleResize();
   }
 
   resetPlayer(): void {
@@ -261,8 +302,9 @@ export class ArenaEngine {
     const targetZ = state.z;
 
     const camX = targetX + Math.sin(state.yaw) * Math.cos(state.pitch) * dist;
-    const camY = Math.max(0.65, targetY + Math.sin(state.pitch) * dist + (height - 1.35) * 0.35);
     const camZ = targetZ + Math.cos(state.yaw) * Math.cos(state.pitch) * dist;
+    const camGround = Math.max(WORLD_CONFIG.seaLevel + 0.4, sampleIslandHeight(camX, camZ));
+    const camY = Math.max(camGround + 0.78, targetY + Math.sin(state.pitch) * dist + (height - 1.35) * 0.35);
 
     this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.25);
     this.camera.lookAt(targetX, targetY, targetZ);
@@ -294,7 +336,9 @@ export class ArenaEngine {
     }
 
     const s = this.controller.getState();
-    this.islandWorld.update(now * 0.001);
+    const tSec = now * 0.001;
+    this.skySystem.update(tSec);
+    this.islandWorld.update(tSec);
     this.islandWorld.collisionWorld.updateDynamicProps(
       dt,
       s.x,
@@ -361,6 +405,7 @@ export class ArenaEngine {
   dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    this.skySystem.dispose();
     this.islandWorld.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

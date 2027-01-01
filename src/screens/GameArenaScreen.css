@@ -3,7 +3,8 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #141c27;
+  background: #070910;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 .arena-viewport {
@@ -11,10 +12,11 @@
   inset: 0;
 }
 
+/* Minimal edge-aligned Cosmic HUD */
 .arena-hud-top {
   position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -25,25 +27,29 @@
 .arena-title-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(14, 20, 30, 0.72);
-  border: 1px solid rgba(196, 224, 210, 0.22);
-  padding: 6px 12px;
-  border-radius: 6px;
+  gap: 10px;
+  background: rgba(7, 10, 19, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(86, 217, 255, 0.24);
+  border-left: 3px solid #56d9ff;
+  padding: 7px 13px;
+  border-radius: 7px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
 }
 
 .arena-logo {
-  font-weight: 800;
-  font-size: 0.9rem;
-  letter-spacing: 0.05em;
-  color: #f4f7f5;
+  font-weight: 900;
+  font-size: 0.86rem;
+  letter-spacing: 0.08em;
+  color: #f3f7ff;
 }
 
 .arena-phase-tag {
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  color: #86efac;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #56d9ff;
+  text-transform: uppercase;
 }
 
 .arena-ammo-chip {
@@ -51,55 +57,111 @@
   align-items: center;
   gap: 10px;
   width: fit-content;
-  background: rgba(14, 20, 30, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 5px 11px;
-  border-radius: 6px;
+  background: rgba(7, 10, 19, 0.68);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(133, 147, 170, 0.22);
+  padding: 5px 12px;
+  border-radius: 7px;
   font-size: 0.82rem;
-  font-weight: 700;
-  color: #f1f5f9;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #dce7f7;
 }
 
 .arena-ammo-chip .slot {
-  color: #86efac;
-  font-size: 0.74rem;
+  color: #7457ff;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
 }
 
+/* Smooth District Entry Banner */
+.arena-district-banner {
+  position: fixed;
+  top: max(22px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 16;
+  text-align: center;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: rgba(7, 10, 19, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(86, 217, 255, 0.38);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  animation: arenaDistrictIn 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.arena-district-kicker {
+  display: block;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #8593aa;
+}
+
+.arena-district-name {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #f3f7ff;
+  margin-top: 2px;
+}
+
+@keyframes arenaDistrictIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Tactical Crosshair */
 .arena-crosshair {
   position: fixed;
   top: 50%;
   left: 50%;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 12;
-  transition: transform 0.1s ease;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .arena-crosshair::before,
 .arena-crosshair::after {
   content: '';
   position: absolute;
-  background: rgba(248, 250, 252, 0.82);
+  background: rgba(243, 247, 255, 0.85);
+  box-shadow: 0 0 6px rgba(7, 9, 16, 0.7);
 }
 
 .arena-crosshair::before {
-  top: 8px;
+  top: 9px;
   left: 0;
-  width: 18px;
+  width: 20px;
   height: 2px;
 }
 
 .arena-crosshair::after {
-  left: 8px;
+  left: 9px;
   top: 0;
   width: 2px;
-  height: 18px;
+  height: 20px;
 }
 
 .arena-crosshair.aiming {
-  transform: translate(-50%, -50%) scale(0.72);
+  transform: translate(-50%, -50%) scale(0.7);
+}
+
+.arena-crosshair.aiming::before,
+.arena-crosshair.aiming::after {
+  background: #56d9ff;
 }
 
 .arena-desktop-hint {
@@ -111,22 +173,29 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  background: rgba(14, 20, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #e2e8f0;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 0.76rem;
+  background: rgba(7, 10, 19, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(86, 217, 255, 0.24);
+  color: #dce7f7;
+  padding: 9px 18px;
+  border-radius: 9px;
+  font-size: 0.74rem;
   pointer-events: none;
   z-index: 14;
   text-align: center;
+}
+
+.arena-desktop-hint strong {
+  color: #56d9ff;
+  letter-spacing: 0.04em;
 }
 
 .arena-rotate-prompt,
 .arena-pause-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(10, 14, 22, 0.86);
+  background: rgba(5, 7, 13, 0.84);
+  backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -137,30 +206,64 @@
 .arena-rotate-card,
 .arena-pause-card {
   width: 100%;
-  max-width: 380px;
-  background: #141c28;
-  border: 1px solid #2e3b52;
-  border-radius: 10px;
-  padding: 22px;
+  max-width: 400px;
+  background: rgba(11, 16, 32, 0.94);
+  border: 1px solid rgba(86, 217, 255, 0.28);
+  border-radius: 12px;
+  padding: 24px;
   text-align: center;
-  color: #f1f5f9;
+  color: #dce7f7;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: arenaCardPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes arenaCardPop {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .arena-rotate-icon {
   font-size: 2.2rem;
-  color: #86efac;
+  color: #56d9ff;
   margin-bottom: 6px;
 }
 
 .arena-pause-card h2 {
   margin: 0 0 6px;
-  letter-spacing: 0.08em;
+  font-weight: 900;
+  letter-spacing: 0.14em;
 }
 
 .arena-pause-sub {
-  margin: 0 0 16px;
+  margin: 0 0 18px;
   font-size: 0.8rem;
-  color: #9fb0c9;
+  color: #8593aa;
+}
+
+.arena-quality-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.arena-quality-btn {
+  padding: 7px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(133, 147, 170, 0.24);
+  background: rgba(255, 255, 255, 0.04);
+  color: #8593aa;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.arena-quality-btn.active {
+  color: #f3f7ff;
+  background: linear-gradient(120deg, #2552d9, #5437cc);
+  border-color: #56d9ff;
 }
 
 .arena-mobile-settings {
@@ -186,21 +289,41 @@
 
 .arena-btn {
   padding: 10px 14px;
-  border-radius: 6px;
-  border: 1px solid #33415c;
-  background: #1d2534;
-  color: #f1f5f9;
-  font-weight: 700;
+  border-radius: 7px;
+  border: 1px solid rgba(133, 147, 170, 0.26);
+  background: rgba(25, 35, 58, 0.78);
+  color: #dce7f7;
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
   cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease;
+}
+
+.arena-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(86, 217, 255, 0.45);
+}
+
+.arena-btn:active {
+  transform: scale(0.97);
 }
 
 .arena-btn.primary {
-  background: #2d6a4f;
-  border-color: #52b788;
+  background: linear-gradient(120deg, #326bff, #7457ff);
+  border-color: #56d9ff;
+  color: #f3f7ff;
 }
 
 .arena-btn.ghost {
   background: transparent;
-  color: #9fb0c9;
-  font-size: 0.78rem;
+  color: #8593aa;
+  font-size: 0.76rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-district-banner,
+  .arena-pause-card {
+    animation: none !important;
+  }
 }

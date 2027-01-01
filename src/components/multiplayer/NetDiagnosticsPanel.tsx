@@ -62,7 +62,7 @@ export function NetDiagnosticsPanel({ session }: NetDiagnosticsPanelProps) {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <strong style={{ color: '#86efac' }}>NET DIAGNOSTICS</strong>
+            <strong style={{ color: '#56d9ff' }}>NET DIAGNOSTICS</strong>
             <button
               type="button"
               onClick={() => setOpen(false)}
