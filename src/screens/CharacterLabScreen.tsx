@@ -64,7 +64,7 @@ export function CharacterLabScreen() {
             className={`lab-btn ${showRoster ? 'active' : ''}`}
             onClick={() => setShowRoster((v) => !v)}
           >
-            {showRoster ? 'Hide 10-Player Roster' : '10-Player Roster Status'}
+            {showRoster ? 'Hide 12-Player Roster' : '12-Player Roster Status'}
           </button>
         </div>
       </header>
@@ -244,7 +244,7 @@ export function CharacterLabScreen() {
 
         {showRoster && (
           <div className="lab-roster-drawer">
-            <h3>Fixed 10-Player Roster (No Player Customization)</h3>
+            <h3>Fixed 12-Player Roster (No Player Customization)</h3>
             <table>
               <thead>
                 <tr>

@@ -291,7 +291,7 @@ export function PreGameLauncher({
                   onClick={() => switchTab('characters')}
                 >
                   <span>CHARACTERS</span>
-                  <small>10 ROSTER SLOTS</small>
+                  <small>12 ROSTER SLOTS</small>
                 </button>
                 <button
                   type="button"
@@ -543,7 +543,7 @@ export function PreGameLauncher({
                     >
                       {ROSTER_SLOTS.map((slot) => (
                         <option key={slot.playerId} value={slot.playerId}>
-                          {slot.playerId} — {slot.nickname}
+                          {slot.playerId} — {slot.nickname.toUpperCase()}
                         </option>
                       ))}
                     </select>
@@ -611,11 +611,26 @@ export function PreGameLauncher({
                       onClick={() => updatePrefs({ selectedCharacterId: slot.playerId })}
                     >
                       <span className="bb-tag">{slot.playerId}</span>
-                      <div style={{ fontSize: '1.08rem', fontWeight: 800, marginTop: 10 }}>
-                        {slot.nickname}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            background: slot.capsuleColor ?? '#4f8cff',
+                            border: '1px solid rgba(255,255,255,0.4)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ fontSize: '1.04rem', fontWeight: 800 }}>
+                          {slot.nickname.toUpperCase()}
+                        </span>
                       </div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--bb-muted)', marginTop: 4 }}>
-                        {selected ? 'Selected default slot' : 'Click to select'}
+                      <div style={{ fontSize: '0.72rem', color: 'var(--bb-muted)', marginTop: 5 }}>
+                        {slot.implemented
+                          ? selected ? 'RIGGED 3D MODEL · SELECTED' : 'RIGGED 3D MODEL'
+                          : selected ? 'CAPSULE PLACEHOLDER · SELECTED' : 'CAPSULE PLACEHOLDER'}
                       </div>
                     </button>
                   );

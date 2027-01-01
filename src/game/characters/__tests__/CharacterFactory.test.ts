@@ -5,10 +5,10 @@ import { CharacterFactory } from '../factory/CharacterFactory';
 import { HUMANOID_BONE_NAMES } from '../rig/HumanoidSkeletonFactory';
 
 describe('CharacterFactory & Humanoid Rigging', () => {
-  it('maintains exactly 10 fixed roster slots with PLAYER_008 pending', () => {
-    expect(ROSTER_SLOTS).toHaveLength(10);
-    const p8 = ROSTER_SLOTS.find((r) => r.playerId === 'PLAYER_008');
-    expect(p8?.nickname).toBe('Nickname pending');
+  it('maintains exactly 12 fixed uppercase roster slots with PLAYER_009 pending replacement', () => {
+    expect(ROSTER_SLOTS).toHaveLength(12);
+    const p9 = ROSTER_SLOTS.find((r) => r.playerId === 'PLAYER_009');
+    expect(p9?.nickname).toBe('SLOT 09 (TBD)');
   });
 
   it('builds Arbhit with complete humanoid skeleton, skin weights, clothing, and wrist accessories', () => {

@@ -12,9 +12,16 @@ import {
 } from '../world/IslandWorld';
 
 import { createTropicalSky, type SkySystemBundle } from '../world/SkySystem';
-import { CHARACTER_DEFINITIONS } from '../characters/definitions/CharacterRegistry';
+import { CHARACTER_DEFINITIONS, getRosterSlot } from '../characters/definitions/CharacterRegistry';
 import { CharacterFactory, type CharacterInstance } from '../characters/factory/CharacterFactory';
 import { createArbhitGltfInstance, type ArbhitGltfInstance } from '../characters/loaders/ArbhitGltfLoader';
+import {
+  type ActiveShotVisual,
+  createShotVisual,
+  createStarterWeaponMesh,
+  STARTER_WEAPON_CONFIG,
+  type StarterWeaponModel,
+} from '../weapons/StarterWeapon';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type CameraViewMode = 'close' | 'wide';
@@ -51,6 +58,8 @@ interface RemoteAvatar {
   characterId: string;
   riggedInstance: CharacterInstance | null;
   gltfInstance: ArbhitGltfInstance | null;
+  weapon: StarterWeaponModel | null;
+  wasShooting: boolean;
 }
 
 /**
@@ -79,6 +88,9 @@ export class ArenaEngine {
   private landTimer = 0;
   private disposed = false;
   private cameraMode: CameraViewMode = 'close';
+  private localWeapon: StarterWeaponModel | null = null;
+  private activeShots: ActiveShotVisual[] = [];
+  private lastFireMs = 0;
   private muzzleFlash: THREE.Mesh;
   private interactBeacon: THREE.Mesh;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -135,13 +147,13 @@ export class ArenaEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#84b5d4');
-    this.scene.fog = new THREE.FogExp2('#9ec2d6', 0.0021);
+    this.scene.fog = new THREE.FogExp2('#9ec2d6', 0.00125);
 
     this.camera = new THREE.PerspectiveCamera(
       56,
       Math.max(this.container.clientWidth, 1) / Math.max(this.container.clientHeight, 1),
       0.18,
-      1050,
+      1850,
     );
 
     // Procedural tropical sky dome & drifting clouds
@@ -210,6 +222,16 @@ export class ArenaEngine {
           this.localGltfCharacter = gltfInstance;
           this.localCharacterModel = 'arbhit_rigged';
           this.playerGroup.add(gltfInstance.root);
+          if (this.localWeapon) {
+            const attached = gltfInstance.attachRightHandProp(this.localWeapon.group);
+            if (attached) {
+              this.localWeapon.group.position.set(0.0, 0.02, 0.04);
+              this.localWeapon.group.rotation.set(0, 0, 0);
+            } else {
+              this.localWeapon.group.position.set(0.32, 1.05, 0.18);
+              this.playerGroup.add(this.localWeapon.group);
+            }
+          }
         })
         .catch((err) => {
           console.warn('[BLAST BABLU!] Failed to load Arbhit GLB, keeping fallback:', err);
@@ -217,9 +239,10 @@ export class ArenaEngine {
     }
 
     if (!this.localCharacter) {
+      const slotColor = getRosterSlot(options.localCharacterId ?? 'PLAYER_001')?.capsuleColor ?? '#4f8cff';
       const body = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
-        new THREE.MeshStandardMaterial({ color: '#4f8cff', roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: slotColor, roughness: 0.55 }),
       );
       body.position.y = 0.8;
       body.castShadow = true;
@@ -232,6 +255,11 @@ export class ArenaEngine {
       visor.position.set(0, 1.32, 0.24);
       this.playerGroup.add(visor);
     }
+
+    // Shared starter weapon attached to right hand (once GLB loads) or side-grip offset
+    this.localWeapon = createStarterWeaponMesh();
+    this.localWeapon.group.position.set(0.32, 1.05, 0.18);
+    this.playerGroup.add(this.localWeapon.group);
 
     this.muzzleFlash = new THREE.Mesh(
       new THREE.SphereGeometry(0.16, 10, 10),
@@ -317,12 +345,13 @@ export class ArenaEngine {
       if (!activeIds.has(id)) {
         avatar.riggedInstance?.dispose();
         avatar.gltfInstance?.dispose();
+        avatar.weapon?.dispose();
         this.scene.remove(avatar.group);
         this.remoteAvatars.delete(id);
       }
     }
 
-    const palette = ['#60a5fa', '#f97316', '#f472b6', '#a78bfa', '#facc15', '#2dd4bf'];
+    const fallbackPalette = ['#60a5fa', '#f97316', '#f472b6', '#a78bfa', '#facc15', '#2dd4bf'];
     for (let idx = 0; idx < players.length; idx++) {
       const p = players[idx];
       let avatar = this.remoteAvatars.get(p.playerId);
@@ -340,10 +369,11 @@ export class ArenaEngine {
         }
 
         if (!riggedInstance) {
+          const slotColor = getRosterSlot(p.characterId)?.capsuleColor ?? fallbackPalette[idx % fallbackPalette.length];
           const body = new THREE.Mesh(
             new THREE.CapsuleGeometry(0.32, 0.96, 8, 16),
             new THREE.MeshStandardMaterial({
-              color: palette[idx % palette.length],
+              color: slotColor,
               roughness: 0.55,
             }),
           );
@@ -359,6 +389,10 @@ export class ArenaEngine {
           group.add(visor);
         }
 
+        const remoteWeapon = createStarterWeaponMesh();
+        remoteWeapon.group.position.set(0.32, 1.05, 0.18);
+        group.add(remoteWeapon.group);
+
         group.position.set(p.x, p.y, p.z);
         this.scene.add(group);
         avatar = {
@@ -368,6 +402,8 @@ export class ArenaEngine {
           characterId: p.characterId,
           riggedInstance,
           gltfInstance: null,
+          weapon: remoteWeapon,
+          wasShooting: Boolean(p.shooting),
         };
         this.remoteAvatars.set(p.playerId, avatar);
 
@@ -386,12 +422,23 @@ export class ArenaEngine {
               }
               capturedAvatar.gltfInstance = gltfInstance;
               capturedAvatar.group.add(gltfInstance.root);
+              if (capturedAvatar.weapon) {
+                const attached = gltfInstance.attachRightHandProp(capturedAvatar.weapon.group);
+                if (attached) {
+                  capturedAvatar.weapon.group.position.set(0.0, 0.02, 0.04);
+                  capturedAvatar.weapon.group.rotation.set(0, 0, 0);
+                }
+              }
             })
             .catch(() => {
               // Keep procedural fallback if GLB fails to load
             });
         }
       } else {
+        if (p.shooting && !avatar.wasShooting) {
+          this.spawnRemoteShotVisual(avatar);
+        }
+        avatar.wasShooting = Boolean(p.shooting);
         avatar.targetPos.set(p.x, p.y, p.z);
         avatar.targetYaw = p.facingYaw;
       }
@@ -451,6 +498,38 @@ export class ArenaEngine {
     this.camera.lookAt(targetX, targetY, targetZ);
   }
 
+  private spawnLocalShotVisual(state: Readonly<PlayerStateSnapshot>): void {
+    const start = new THREE.Vector3();
+    if (this.localWeapon) {
+      this.localWeapon.muzzlePoint.getWorldPosition(start);
+    } else {
+      start.set(state.x, state.y + 1.15, state.z);
+    }
+    const dir = new THREE.Vector3(
+      -Math.sin(state.yaw) * Math.cos(state.pitch),
+      -Math.sin(state.pitch),
+      -Math.cos(state.yaw) * Math.cos(state.pitch),
+    ).normalize();
+    const end = start.clone().addScaledVector(dir, STARTER_WEAPON_CONFIG.maxRange);
+    const vis = createShotVisual(start, end, STARTER_WEAPON_CONFIG.tracerDurationSec);
+    this.scene.add(vis.line, vis.impact);
+    this.activeShots.push(vis);
+  }
+
+  private spawnRemoteShotVisual(avatar: RemoteAvatar): void {
+    const start = new THREE.Vector3();
+    if (avatar.weapon) {
+      avatar.weapon.muzzlePoint.getWorldPosition(start);
+    } else {
+      start.copy(avatar.group.position).add(new THREE.Vector3(0, 1.15, 0));
+    }
+    const dir = new THREE.Vector3(Math.sin(avatar.targetYaw), 0, Math.cos(avatar.targetYaw)).normalize();
+    const end = start.clone().addScaledVector(dir, STARTER_WEAPON_CONFIG.maxRange);
+    const vis = createShotVisual(start, end, STARTER_WEAPON_CONFIG.tracerDurationSec);
+    this.scene.add(vis.line, vis.impact);
+    this.activeShots.push(vis);
+  }
+
   private animate = () => {
     this.rafId = requestAnimationFrame(this.animate);
     const now = performance.now();
@@ -464,8 +543,21 @@ export class ArenaEngine {
     if (!this.paused) {
       const frame = this.input.consumeFrame();
       const events = this.controller.step(frame, dt);
-      if (events.firedShot) {
+      if (events.firedShot && now - this.lastFireMs >= STARTER_WEAPON_CONFIG.cooldownMs) {
+        this.lastFireMs = now;
         this.flashTimer = 0.08;
+        this.spawnLocalShotVisual(this.controller.getState());
+      }
+    }
+
+    // Update & dispose active tracer/impact visuals
+    for (let i = this.activeShots.length - 1; i >= 0; i--) {
+      const shot = this.activeShots[i];
+      shot.remainingSec -= dt;
+      if (shot.remainingSec <= 0) {
+        this.scene.remove(shot.line, shot.impact);
+        shot.dispose();
+        this.activeShots.splice(i, 1);
       }
     }
 
@@ -604,9 +696,16 @@ export class ArenaEngine {
     this.islandWorld.dispose();
     this.localCharacter?.dispose();
     this.localGltfCharacter?.dispose();
+    this.localWeapon?.dispose();
+    for (const shot of this.activeShots) {
+      this.scene.remove(shot.line, shot.impact);
+      shot.dispose();
+    }
+    this.activeShots = [];
     for (const avatar of this.remoteAvatars.values()) {
       avatar.riggedInstance?.dispose();
       avatar.gltfInstance?.dispose();
+      avatar.weapon?.dispose();
     }
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

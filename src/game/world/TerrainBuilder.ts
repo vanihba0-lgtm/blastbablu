@@ -27,62 +27,62 @@ export function sampleIslandHeight(x: number, z: number): number {
   const angle = Math.atan2(z, x);
   const dist = Math.hypot(x, z);
 
-  // Irregular natural coastline with bays and peninsulas (~25% expanded island)
+  // Irregular natural coastline with bays and peninsulas for the expanded 1,500m island
   const coastRadius =
-    298 +
-    28 * Math.sin(angle * 2.0 + 0.4) +
-    19 * Math.cos(angle * 3.0 - 0.8) +
-    13 * Math.sin(angle * 5.0 + 1.1) +
-    9 * Math.cos(angle * 7.0 - 0.3);
+    562 +
+    46 * Math.sin(angle * 2.0 + 0.4) +
+    32 * Math.cos(angle * 3.0 - 0.8) +
+    22 * Math.sin(angle * 5.0 + 1.1) +
+    15 * Math.cos(angle * 7.0 - 0.3);
 
-  const edgeMask = 1 - smoothstep(coastRadius - 68, coastRadius + 22, dist);
+  const edgeMask = 1 - smoothstep(coastRadius - 96, coastRadius + 30, dist);
   if (edgeMask <= 0.0005) {
     return -7.5;
   }
 
   // Rolling organic landmass base
   const hills =
-    2.4 +
-    2.1 * Math.sin(x * 0.017 + 0.5) * Math.cos(z * 0.015 - 0.3) +
-    1.1 * Math.sin(x * 0.036 - z * 0.029) +
-    0.55 * Math.cos(x * 0.065 + z * 0.055);
+    2.6 +
+    2.3 * Math.sin(x * 0.011 + 0.5) * Math.cos(z * 0.01 - 0.3) +
+    1.25 * Math.sin(x * 0.024 - z * 0.02) +
+    0.6 * Math.cos(x * 0.048 + z * 0.042);
 
   let h = hills * edgeMask - 7.5 * (1 - edgeMask);
 
   // Flatten coastal beach smoothly toward sea level
   const coastalDist = Math.hypot(x - COASTAL.centerX, z - COASTAL.centerZ);
-  const coastalBlend = 1 - smoothstep(26, 72, coastalDist);
+  const coastalBlend = 1 - smoothstep(38, 108, coastalDist);
   h = h * (1 - coastalBlend * 0.65) + 1.2 * (coastalBlend * 0.65);
 
   // Elevate Highlands district naturally
   const highlandDist = Math.hypot(x - HIGHLANDS.centerX, z - HIGHLANDS.centerZ);
-  const highlandPeak = 1 - smoothstep(10, 74, highlandDist);
-  h += highlandPeak * 18.5 * edgeMask;
+  const highlandPeak = 1 - smoothstep(14, 118, highlandDist);
+  h += highlandPeak * 21.5 * edgeMask;
 
   // Carve Hidden Wilderness secluded lake basin
   const wildDist = Math.hypot(x - WILDERNESS.centerX, z - WILDERNESS.centerZ);
-  const lakeDip = 1 - smoothstep(12, 34, wildDist);
+  const lakeDip = 1 - smoothstep(18, 48, wildDist);
   h -= lakeDip * 5.8;
 
-  // Carve Spaceship Crash Zone impact crater with raised ejecta rim
+  // Carve relocated Spaceship Crash Zone impact crater with raised ejecta rim (NW of MVSR College)
   const crashDist = Math.hypot(x - CRASH.centerX, z - CRASH.centerZ);
-  if (crashDist < 48) {
-    const rim = Math.exp(-Math.pow((crashDist - 24) / 7.5, 2)) * 3.8;
-    const bowl = (1 - smoothstep(0, 22, crashDist)) * 4.4;
+  if (crashDist < 42) {
+    const rim = Math.exp(-Math.pow((crashDist - 21) / 6.5, 2)) * 3.4;
+    const bowl = (1 - smoothstep(0, 19, crashDist)) * 3.8;
     h += rim - bowl;
   }
 
   // Blend flat, buildable pads for MVSR College, Village, and Old Industrial Area
   const collegeDist = Math.hypot(x - COLLEGE.centerX, z - COLLEGE.centerZ);
-  const collegeFlat = 1 - smoothstep(38, 62, collegeDist);
+  const collegeFlat = 1 - smoothstep(38, 60, collegeDist);
   h = h * (1 - collegeFlat) + 2.4 * collegeFlat;
 
   const villageDist = Math.hypot(x - VILLAGE.centerX, z - VILLAGE.centerZ);
-  const villageFlat = 1 - smoothstep(26, 56, villageDist);
+  const villageFlat = 1 - smoothstep(34, 72, villageDist);
   h = h * (1 - villageFlat * 0.85) + 2.2 * (villageFlat * 0.85);
 
   const indDist = Math.hypot(x - INDUSTRIAL.centerX, z - INDUSTRIAL.centerZ);
-  const indFlat = 1 - smoothstep(28, 54, indDist);
+  const indFlat = 1 - smoothstep(36, 70, indDist);
   h = h * (1 - indFlat * 0.9) + 2.6 * (indFlat * 0.9);
 
   return h;
@@ -218,8 +218,8 @@ export function createTerrainAndOcean(): TerrainBundle {
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
 
-  // Subtle shoreline foam ring around the expanded island perimeter
-  const foamGeo = new THREE.RingGeometry(264, 310, 72);
+  // Subtle shoreline foam ring around the expanded 1,500m island perimeter
+  const foamGeo = new THREE.RingGeometry(495, 580, 96);
   foamGeo.rotateX(-Math.PI / 2);
   const foamMat = new THREE.MeshBasicMaterial({
     color: '#cdeaf2',
@@ -232,7 +232,7 @@ export function createTerrainAndOcean(): TerrainBundle {
   group.add(foamRing);
 
   // Secluded Hidden Wilderness lake surface
-  const lakeGeo = new THREE.CircleGeometry(24, 32);
+  const lakeGeo = new THREE.CircleGeometry(34, 40);
   lakeGeo.rotateX(-Math.PI / 2);
   const lakeMat = new THREE.MeshStandardMaterial({
     color: '#185e72',

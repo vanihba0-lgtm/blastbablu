@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createMvsrCollege } from './CollegeBuilder';
 import { CollisionWorld } from './CollisionWorld';
 import { createRemainingDistricts } from './DistrictsBuilder';
+import { createEnvironmentProps } from './EnvironmentPropsBuilder';
 import { createRoadNetwork } from './RoadBuilder';
 import { createTerrainAndOcean, sampleIslandHeight } from './TerrainBuilder';
 import { createIslandVegetation } from './VegetationBuilder';
@@ -42,12 +43,14 @@ export function createIslandWorld(): IslandWorldBundle {
   const college = createMvsrCollege(collisionWorld);
   const districts = createRemainingDistricts(collisionWorld);
   const vegetation = createIslandVegetation(collisionWorld);
+  const envProps = createEnvironmentProps(collisionWorld);
 
   group.add(terrain.group);
   group.add(roads.group);
   group.add(college.group);
   group.add(districts.group);
   group.add(vegetation.group);
+  group.add(envProps.group);
 
   // Subtle ambient airborne pollen / dust motes
   const rand = createSeededRandom(WORLD_CONFIG.seed + 909);
@@ -141,6 +144,7 @@ export function createIslandWorld(): IslandWorldBundle {
       college.dispose();
       districts.dispose();
       vegetation.dispose();
+      envProps.dispose();
       moteGeo.dispose();
       moteMat.dispose();
       birdGeo.dispose();

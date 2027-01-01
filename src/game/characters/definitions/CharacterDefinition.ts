@@ -69,4 +69,6 @@ export interface RosterSlotSummary {
   tagline: string | null;
   referenceDir: string;
   implemented: boolean;
+  /** Distinct muted colour used for placeholder capsules until final 3D character models are built. */
+  capsuleColor?: string;
 }

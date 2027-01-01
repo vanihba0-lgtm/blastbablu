@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blast-bablu-shell-v10';
+const CACHE_NAME = 'blast-bablu-shell-v11';
 const APP_SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -2,27 +2,35 @@ import { BodyTemplateFactory } from './BodyTemplateFactory';
 import { type CharacterDefinition, type RosterSlotSummary } from './CharacterDefinition';
 
 /**
- * Internal development registry of character definitions and the 10-player roster.
+ * Internal development registry of character definitions and the 12-player roster.
+ * All public display names are UPPERCASE.
+ * Slot 09 is intentionally held pending a user-approved replacement name.
  * Never exposed as player-facing customization.
  */
 export const ROSTER_SLOTS: RosterSlotSummary[] = [
-  { playerId: 'PLAYER_001', nickname: 'Arbhit', gender: 'male', tagline: 'I can do this all day.', referenceDir: 'public/assets/characters/arbhit/references/', implemented: true },
-  { playerId: 'PLAYER_002', nickname: 'Chikar', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/chikar/references/', implemented: false },
-  { playerId: 'PLAYER_003', nickname: 'Kid', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/kid/references/', implemented: false },
-  { playerId: 'PLAYER_004', nickname: 'Dumbell', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/dumbell/references/', implemented: false },
-  { playerId: 'PLAYER_005', nickname: 'Milky', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/milky/references/', implemented: false },
-  { playerId: 'PLAYER_006', nickname: 'Teddy', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/teddy/references/', implemented: false },
-  { playerId: 'PLAYER_007', nickname: 'Nashedi', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/nashedi/references/', implemented: false },
-  { playerId: 'PLAYER_008', nickname: 'Nickname pending', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/player-08/references/', implemented: false },
-  { playerId: 'PLAYER_009', nickname: 'Potti', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/potti/references/', implemented: false },
-  { playerId: 'PLAYER_010', nickname: 'Sniper', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/sniper/references/', implemented: false },
+  { playerId: 'PLAYER_001', nickname: 'ARBHIT', gender: 'male', tagline: 'I can do this all day.', referenceDir: 'public/assets/characters/arbhit/references/', implemented: true, capsuleColor: '#4f8cff' },
+  { playerId: 'PLAYER_002', nickname: 'CHIKAR', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/chikar/references/', implemented: false, capsuleColor: '#d97745' },
+  { playerId: 'PLAYER_003', nickname: 'TEDDY', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/teddy/references/', implemented: false, capsuleColor: '#b57b52' },
+  { playerId: 'PLAYER_004', nickname: 'KID', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/kid/references/', implemented: false, capsuleColor: '#4ca6a8' },
+  { playerId: 'PLAYER_005', nickname: 'DUMBELL', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/dumbell/references/', implemented: false, capsuleColor: '#6d7f99' },
+  { playerId: 'PLAYER_006', nickname: 'TERRORIST', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/terrorist/references/', implemented: false, capsuleColor: '#7a5c58' },
+  { playerId: 'PLAYER_007', nickname: 'MILKY', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/milky/references/', implemented: false, capsuleColor: '#d4d9e2' },
+  { playerId: 'PLAYER_008', nickname: 'POTTI', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/potti/references/', implemented: false, capsuleColor: '#c96f8f' },
+  { playerId: 'PLAYER_009', nickname: 'SLOT 09 (TBD)', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/player-09/references/', implemented: false, capsuleColor: '#8d877a' },
+  { playerId: 'PLAYER_010', nickname: 'SNIPER', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/sniper/references/', implemented: false, capsuleColor: '#567856' },
+  { playerId: 'PLAYER_011', nickname: 'NASHEDI', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/nashedi/references/', implemented: false, capsuleColor: '#8e6aad' },
+  { playerId: 'PLAYER_012', nickname: 'DORAEMON', gender: 'pending', tagline: null, referenceDir: 'public/assets/characters/doraemon/references/', implemented: false, capsuleColor: '#3b82b8' },
 ];
+
+export function getRosterSlot(playerId: string): RosterSlotSummary | undefined {
+  return ROSTER_SLOTS.find((s) => s.playerId === playerId);
+}
 
 export const CHARACTER_DEFINITIONS: Record<string, CharacterDefinition> = {
   PLAYER_001: {
     id: 'PLAYER_001',
     slug: 'arbhit',
-    nickname: 'Arbhit',
+    nickname: 'ARBHIT',
     gender: 'male',
     template: 'male',
     tagline: 'I can do this all day.',

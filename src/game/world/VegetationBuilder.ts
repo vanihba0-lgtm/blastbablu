@@ -130,16 +130,19 @@ function createGrassBladeClusterGeometry(seedOffset = 0): THREE.BufferGeometry {
 
 function isClearOfStructures(x: number, z: number): boolean {
   const college = ISLAND_DISTRICTS.find((d) => d.id === 'mvsr_college')!;
-  if (Math.hypot(x - college.centerX, z - college.centerZ) < 42) return false;
+  if (Math.hypot(x - college.centerX, z - college.centerZ) < 46) return false;
 
   const ind = ISLAND_DISTRICTS.find((d) => d.id === 'old_industrial')!;
-  if (Math.hypot(x - ind.centerX, z - ind.centerZ) < 34) return false;
+  if (Math.hypot(x - ind.centerX, z - ind.centerZ) < 40) return false;
 
   const crash = ISLAND_DISTRICTS.find((d) => d.id === 'crash_zone')!;
-  if (Math.hypot(x - crash.centerX, z - crash.centerZ) < 26) return false;
+  if (Math.hypot(x - crash.centerX, z - crash.centerZ) < 30) return false;
 
   const village = ISLAND_DISTRICTS.find((d) => d.id === 'village')!;
-  if (Math.hypot(x - village.centerX, z - village.centerZ) < 26) return false;
+  if (Math.hypot(x - village.centerX, z - village.centerZ) < 28) return false;
+
+  // Keep central campus park gathering plaza clear of random trees
+  if (Math.hypot(x - 32, z - 86) < 16) return false;
 
   return true;
 }
@@ -171,54 +174,65 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
   const grassTransforms: Array<{ x: number; y: number; z: number; s: number; r: number; dry: boolean }> = [];
   const rockTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
 
-  // Broadleaf tropical trees (heavier density in Deep Green Forest)
-  for (let i = 0; i < 480; i++) {
-    const inForest = i < 210;
-    const x = inForest
-      ? forest.centerX + (rand() - 0.5) * 145
-      : (rand() - 0.5) * 560;
-    const z = inForest
-      ? forest.centerZ + (rand() - 0.5) * 145
-      : (rand() - 0.5) * 560;
+  // Broadleaf tropical trees (heavier density in expanded Deep Green Forest & Hidden Wilderness)
+  const wildArea = ISLAND_DISTRICTS.find((d) => d.id === 'hidden_wilderness')!;
+  for (let i = 0; i < 950; i++) {
+    let x: number;
+    let z: number;
+    if (i < 380) {
+      x = forest.centerX + (rand() - 0.5) * 230;
+      z = forest.centerZ + (rand() - 0.5) * 230;
+    } else if (i < 540) {
+      x = wildArea.centerX + (rand() - 0.5) * 180;
+      z = wildArea.centerZ + (rand() - 0.5) * 180;
+    } else {
+      x = (rand() - 0.5) * 1020;
+      z = (rand() - 0.5) * 1020;
+    }
     const y = sampleIslandHeight(x, z);
-    if (y < 1.6 || y > 18 || !isClearOfStructures(x, z)) continue;
-    treeTransforms.push({ x, y, z, s: 0.8 + rand() * 0.72, r: rand() * Math.PI * 2 });
+    if (y < 1.6 || y > 21 || !isClearOfStructures(x, z)) continue;
+    treeTransforms.push({ x, y, z, s: 0.8 + rand() * 0.78, r: rand() * Math.PI * 2 });
   }
 
   // Smaller understory & sapling trees for varied silhouettes
-  for (let i = 0; i < 220; i++) {
-    const x = (rand() - 0.5) * 540;
-    const z = (rand() - 0.5) * 540;
+  for (let i = 0; i < 520; i++) {
+    const inForest = i < 200;
+    const x = inForest
+      ? forest.centerX + (rand() - 0.5) * 210
+      : (rand() - 0.5) * 980;
+    const z = inForest
+      ? forest.centerZ + (rand() - 0.5) * 210
+      : (rand() - 0.5) * 980;
     const y = sampleIslandHeight(x, z);
-    if (y < 1.4 || y > 16 || !isClearOfStructures(x, z)) continue;
-    smallTreeTransforms.push({ x, y, z, s: 0.52 + rand() * 0.34, r: rand() * Math.PI * 2 });
+    if (y < 1.4 || y > 18 || !isClearOfStructures(x, z)) continue;
+    smallTreeTransforms.push({ x, y, z, s: 0.52 + rand() * 0.36, r: rand() * Math.PI * 2 });
   }
 
   // Coconut palms along beaches and expanded coastal belt
-  for (let i = 0; i < 140; i++) {
-    const nearCoast = i < 65;
+  for (let i = 0; i < 260; i++) {
+    const nearCoast = i < 110;
     const x = nearCoast
-      ? coastal.centerX + (rand() - 0.5) * 110
-      : (rand() - 0.5) * 590;
+      ? coastal.centerX + (rand() - 0.5) * 170
+      : (rand() - 0.5) * 1100;
     const z = nearCoast
-      ? coastal.centerZ + (rand() - 0.5) * 110
-      : (rand() - 0.5) * 590;
+      ? coastal.centerZ + (rand() - 0.5) * 170
+      : (rand() - 0.5) * 1100;
     const y = sampleIslandHeight(x, z);
     if (y < 0.7 || y > 4.2 || !isClearOfStructures(x, z)) continue;
     palmTransforms.push({ x, y, z, s: 0.85 + rand() * 0.5, r: rand() * Math.PI * 2 });
   }
 
   // Undergrowth bushes (soft decorative foliage)
-  for (let i = 0; i < 300; i++) {
-    const x = (rand() - 0.5) * 540;
-    const z = (rand() - 0.5) * 540;
+  for (let i = 0; i < 680; i++) {
+    const x = (rand() - 0.5) * 980;
+    const z = (rand() - 0.5) * 980;
     const y = sampleIslandHeight(x, z);
-    if (y < 1.2 || y > 15 || !isClearOfStructures(x, z)) continue;
-    bushTransforms.push({ x, y, z, s: 0.62 + rand() * 0.82, r: rand() * Math.PI * 2 });
+    if (y < 1.2 || y > 18 || !isClearOfStructures(x, z)) continue;
+    bushTransforms.push({ x, y, z, s: 0.62 + rand() * 0.86, r: rand() * Math.PI * 2 });
   }
 
-  // Dense district-aware natural grass blade clusters (pass-through, zero colliders)
-  const wild = ISLAND_DISTRICTS.find((d) => d.id === 'hidden_wilderness')!;
+  // Dense district-aware natural grass blade clusters across the 1,500m island (pass-through)
+  const wild = wildArea;
   const village = ISLAND_DISTRICTS.find((d) => d.id === 'village')!;
   const industrial = ISLAND_DISTRICTS.find((d) => d.id === 'old_industrial')!;
   const crash = ISLAND_DISTRICTS.find((d) => d.id === 'crash_zone')!;
@@ -227,35 +241,40 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
   const grassDark: Array<{ x: number; y: number; z: number; s: number; r: number; nx: number; nz: number }> = [];
   const grassDry: Array<{ x: number; y: number; z: number; s: number; r: number; nx: number; nz: number }> = [];
 
-  for (let i = 0; i < 2400; i++) {
-    // Cluster distribution bias: denser patches around forest, wilderness & meadows
+  for (let i = 0; i < 6400; i++) {
+    // Rich clustered distribution around forest, wilderness, park/campus outskirts, village & meadows
     let x: number;
     let z: number;
-    if (i < 550) {
-      x = forest.centerX + (rand() - 0.5) * 155;
-      z = forest.centerZ + (rand() - 0.5) * 155;
-    } else if (i < 820) {
-      x = wild.centerX + (rand() - 0.5) * 115;
-      z = wild.centerZ + (rand() - 0.5) * 115;
-    } else if (i < 1040) {
-      x = village.centerX + (rand() - 0.5) * 95;
-      z = village.centerZ + (rand() - 0.5) * 95;
+    if (i < 1500) {
+      x = forest.centerX + (rand() - 0.5) * 250;
+      z = forest.centerZ + (rand() - 0.5) * 250;
+    } else if (i < 2350) {
+      x = wild.centerX + (rand() - 0.5) * 195;
+      z = wild.centerZ + (rand() - 0.5) * 195;
+    } else if (i < 3100) {
+      // Campus lawns, park surroundings & road corridor
+      x = (rand() - 0.5) * 210;
+      z = 36 + (rand() - 0.5) * 210;
+    } else if (i < 3750) {
+      x = village.centerX + (rand() - 0.5) * 165;
+      z = village.centerZ + (rand() - 0.5) * 165;
     } else {
-      x = (rand() - 0.5) * 520;
-      z = (rand() - 0.5) * 520;
+      x = (rand() - 0.5) * 980;
+      z = (rand() - 0.5) * 980;
     }
 
     const y = sampleIslandHeight(x, z);
-    if (y < 0.85 || y > 16.5) continue;
+    if (y < 0.85 || y > 19.5) continue;
 
-    // Keep grass out of central MVSR courtyard, industrial concrete pad, and crater core
+    // Keep grass out of central MVSR courtyard, industrial concrete pad, park center plaza, and crater core
     const collegeDist = Math.hypot(x, z - 4);
-    if (collegeDist < 34) continue;
+    if (collegeDist < 36) continue;
+    if (Math.hypot(x - 32, z - 86) < 8.5) continue;
     const indDist = Math.hypot(x - industrial.centerX, z - industrial.centerZ);
-    if (indDist < 28 && rand() > 0.14) continue;
+    if (indDist < 32 && rand() > 0.14) continue;
     const crashDist = Math.hypot(x - crash.centerX, z - crash.centerZ);
-    if (crashDist < 16) continue;
-    if (Math.hypot(x - village.centerX, z - village.centerZ) < 16 && rand() > 0.38) continue;
+    if (crashDist < 19) continue;
+    if (Math.hypot(x - village.centerX, z - village.centerZ) < 18 && rand() > 0.42) continue;
 
     // Compute subtle terrain slope alignment
     const eps = 0.6;
@@ -271,22 +290,22 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
     const dHigh = Math.hypot(x - highlands.centerX, z - highlands.centerZ);
     const dCoast = Math.hypot(x - coastal.centerX, z - coastal.centerZ);
 
-    const isDryZone = y < 1.35 || dHigh < 68 || dCoast < 58 || indDist < 36 || crashDist < 30;
-    const isDarkZone = dForest < 78 || dWild < 58;
+    const isDryZone = y < 1.35 || dHigh < 96 || dCoast < 84 || indDist < 42 || crashDist < 32;
+    const isDarkZone = dForest < 120 || dWild < 92;
 
     const entry = {
       x,
       y: y - 0.03,
       z,
-      s: isDarkZone ? 0.9 + rand() * 0.72 : dHigh < 68 ? 0.52 + rand() * 0.48 : 0.7 + rand() * 0.62,
+      s: isDarkZone ? 0.96 + rand() * 0.8 : dHigh < 96 ? 0.56 + rand() * 0.5 : 0.78 + rand() * 0.7,
       r: rand() * Math.PI * 2,
       nx,
       nz,
     };
 
-    if (isDarkZone && rand() > 0.25) {
+    if (isDarkZone && rand() > 0.22) {
       grassDark.push(entry);
-    } else if (isDryZone || rand() > 0.76) {
+    } else if (isDryZone || rand() > 0.78) {
       grassDry.push(entry);
     } else {
       grassLush.push(entry);
@@ -294,17 +313,17 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
   }
 
   // Weathered rocks & highland boulders
-  for (let i = 0; i < 170; i++) {
-    const onHighland = i < 80;
+  for (let i = 0; i < 300; i++) {
+    const onHighland = i < 130;
     const x = onHighland
-      ? highlands.centerX + (rand() - 0.5) * 125
-      : (rand() - 0.5) * 580;
+      ? highlands.centerX + (rand() - 0.5) * 200
+      : (rand() - 0.5) * 1050;
     const z = onHighland
-      ? highlands.centerZ + (rand() - 0.5) * 125
-      : (rand() - 0.5) * 580;
+      ? highlands.centerZ + (rand() - 0.5) * 200
+      : (rand() - 0.5) * 1050;
     const y = sampleIslandHeight(x, z);
     if (y < 0.1 || !isClearOfStructures(x, z)) continue;
-    rockTransforms.push({ x, y, z, s: 0.72 + rand() * 1.9, r: rand() * Math.PI * 2 });
+    rockTransforms.push({ x, y, z, s: 0.72 + rand() * 2.0, r: rand() * Math.PI * 2 });
   }
 
   const dummy = new THREE.Object3D();

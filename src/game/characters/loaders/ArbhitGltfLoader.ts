@@ -7,6 +7,7 @@ export type ArbhitClipName = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land';
 export interface ArbhitGltfInstance {
   root: THREE.Group;
   play(clip: ArbhitClipName, fadeDuration?: number): void;
+  attachRightHandProp(prop: THREE.Object3D): boolean;
   update(dt: number): void;
   dispose(): void;
   availableClips: string[];
@@ -133,10 +134,28 @@ export async function createArbhitGltfInstance(): Promise<ArbhitGltfInstance> {
   const baseGroundedY = clonedScene.position.y;
   let currentLift = 0;
 
+  const attachRightHandProp = (prop: THREE.Object3D): boolean => {
+    let handBone: THREE.Object3D | null = null;
+    clonedScene.traverse((obj) => {
+      if (!handBone && (obj.name === 'Hand_R' || obj.name === 'Forearm_R')) {
+        if (obj.name === 'Hand_R') handBone = obj;
+      }
+    });
+    if (!handBone) {
+      clonedScene.traverse((obj) => {
+        if (!handBone && obj.name === 'Forearm_R') handBone = obj;
+      });
+    }
+    if (!handBone) return false;
+    (handBone as THREE.Object3D).add(prop);
+    return true;
+  };
+
   return {
     root,
     availableClips,
     play,
+    attachRightHandProp,
     update(dt: number) {
       mixer.update(dt);
       const targetLift = currentClip ? CLIP_VERTICAL_LIFT[currentClip] : 0;
