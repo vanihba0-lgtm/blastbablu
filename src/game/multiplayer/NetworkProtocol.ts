@@ -2,7 +2,7 @@ import { type RoomStateSnapshot } from './MultiplayerTypes';
 
 export const PROTOCOL_VERSION = 2;
 export const MAX_MESSAGE_BYTES = 16 * 1024;
-export const MAX_ARENA_COORD = 400;
+export const MAX_ARENA_COORD = 480;
 
 export type NetworkMessageType =
   | 'HELLO'

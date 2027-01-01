@@ -121,29 +121,29 @@ export class ArenaEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.96;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#9fd0eb');
-    this.scene.fog = new THREE.FogExp2('#c4e0f0', 0.0024);
+    this.scene.background = new THREE.Color('#84b5d4');
+    this.scene.fog = new THREE.FogExp2('#9ec2d6', 0.0021);
 
     this.camera = new THREE.PerspectiveCamera(
       58,
       Math.max(this.container.clientWidth, 1) / Math.max(this.container.clientHeight, 1),
       0.2,
-      900,
+      1050,
     );
 
     // Procedural tropical sky dome & drifting clouds
     this.skySystem = createTropicalSky();
     this.scene.add(this.skySystem.group);
 
-    // Balanced daylight illumination with soft sky/ground bounce & shadow acne guards
-    const hemi = new THREE.HemisphereLight('#d6ecff', '#5c6b54', 1.18);
+    // Balanced, slightly darker grounded daylight illumination
+    const hemi = new THREE.HemisphereLight('#c4e0f7', '#3f503a', 1.02);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff2d4', 2.35);
+    const sun = new THREE.DirectionalLight('#ffebd0', 2.05);
     sun.position.set(140, 190, 110);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);

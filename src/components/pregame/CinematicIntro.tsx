@@ -72,24 +72,36 @@ export function CinematicIntro({
     finishedRef.current = true;
     onTransitionStart?.();
 
-    const sourceEl = titleRef.current;
-    const targetEl = document.querySelector(targetSelector) as HTMLElement | null;
+    const executeMeasureAndDock = () => {
+      const sourceEl = titleRef.current;
+      const targetEl = document.querySelector(targetSelector) as HTMLElement | null;
 
-    if (!reducedMotion && sourceEl && targetEl) {
-      const s = sourceEl.getBoundingClientRect();
-      const t = targetEl.getBoundingClientRect();
-      if (s.width > 0 && t.width > 0) {
-        const dx = t.left + t.width / 2 - (s.left + s.width / 2);
-        const dy = t.top + t.height / 2 - (s.top + s.height / 2);
-        const scale = Math.max(0.18, Math.min(1.5, t.height / s.height));
-        setDockTransform(`translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`);
+      if (!reducedMotion && sourceEl && targetEl) {
+        const s = sourceEl.getBoundingClientRect();
+        const t = targetEl.getBoundingClientRect();
+        if (s.width > 0 && t.width > 0) {
+          const dx = t.left + t.width / 2 - (s.left + s.width / 2);
+          const dy = t.top + t.height / 2 - (s.top + s.height / 2);
+          const scaleX = t.width / s.width;
+          const scaleY = t.height / s.height;
+          const scale = Math.max(0.18, Math.min(1.6, Math.min(scaleX, scaleY)));
+          setDockTransform(
+            `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`,
+          );
+        }
       }
-    }
 
-    setStage('dock');
-    window.setTimeout(() => {
-      onComplete();
-    }, reducedMotion ? 180 : 1120);
+      setStage('dock');
+      window.setTimeout(() => {
+        onComplete();
+      }, reducedMotion ? 180 : 1080);
+    };
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(executeMeasureAndDock);
+    } else {
+      executeMeasureAndDock();
+    }
   };
 
   useEffect(() => {
@@ -158,15 +170,18 @@ export function CinematicIntro({
           aria-label="BLAST BABLU!"
           style={dockTransform ? { transform: dockTransform } : undefined}
         >
-          {TITLE_LETTERS.map((ch, idx) => (
-            <span
-              key={`${ch}-${idx}`}
-              className="bb-intro-letter"
-              style={{ transitionDelay: stage === 'dock' ? '0ms' : `${idx * 48}ms` }}
-            >
-              {ch === ' ' ? '\u00A0' : ch}
-            </span>
-          ))}
+          {TITLE_LETTERS.map((ch, idx) => {
+            const isAccentWord = idx >= 6;
+            return (
+              <span
+                key={`${ch}-${idx}`}
+                className={`bb-intro-letter ${isAccentWord ? 'accent-word' : ''}`}
+                style={{ transitionDelay: stage === 'dock' ? '0ms' : `${idx * 48}ms` }}
+              >
+                {ch === ' ' ? '\u00A0' : ch}
+              </span>
+            );
+          })}
         </h1>
         <div className="bb-intro-sweep" aria-hidden="true" />
         <p className="bb-intro-sub">THE ISLAND IS YOURS. THE HUNT IS ON.</p>

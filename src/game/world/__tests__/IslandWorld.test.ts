@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_ARENA_COORD } from '../../multiplayer/NetworkProtocol';
 import { isOnLand, sampleIslandHeight } from '../TerrainBuilder';
+import { VEGETATION_COLLISION_POLICY } from '../VegetationBuilder';
 import {
   createSeededRandom,
   getDistrictAt,
@@ -12,7 +13,9 @@ import {
 } from '../WorldConfig';
 
 describe('BLAST BABLU! Island World', () => {
-  it('defines exactly 8 districts including MVSR ENGINEERING COLLEGE and 100 planned Kittu spawns', () => {
+  it('defines expanded 800m island, 8 districts including MVSR ENGINEERING COLLEGE, and 100 planned Kittu spawns', () => {
+    expect(WORLD_CONFIG.worldHalfSize).toBe(400);
+    expect(WORLD_CONFIG.oceanSize).toBe(2000);
     expect(ISLAND_DISTRICTS.length).toBe(8);
     const college = ISLAND_DISTRICTS.find((d) => d.id === 'mvsr_college');
     expect(college?.name).toBe('MVSR ENGINEERING COLLEGE');
@@ -21,6 +24,10 @@ describe('BLAST BABLU! Island World', () => {
     expect(totalSpawns).toBe(100);
     expect(ISLAND_ROADS.length).toBeGreaterThanOrEqual(8);
     expect(WORLD_CONFIG.playableHalfSize).toBeLessThanOrEqual(MAX_ARENA_COORD);
+
+    expect(VEGETATION_COLLISION_POLICY.broadleaf_tree).toBe('solid_major');
+    expect(VEGETATION_COLLISION_POLICY.small_tree).toBe('solid_medium');
+    expect(VEGETATION_COLLISION_POLICY.grass_clump).toBe('passthrough_small');
   });
 
   it('produces deterministic heights with dry campus spawn, elevated highlands, crater dip, and ocean border', () => {
@@ -30,7 +37,7 @@ describe('BLAST BABLU! Island World', () => {
 
     const campusY = sampleIslandHeight(0, 0);
     const highlandsY = sampleIslandHeight(-90, -102);
-    const oceanY = sampleIslandHeight(300, 300);
+    const oceanY = sampleIslandHeight(380, 380);
     expect(highlandsY).toBeGreaterThan(campusY + 10);
     expect(oceanY).toBeLessThan(WORLD_CONFIG.seaLevel);
 

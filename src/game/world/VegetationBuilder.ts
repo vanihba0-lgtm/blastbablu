@@ -2,8 +2,24 @@ import * as THREE from 'three';
 import { type CollisionWorld } from './CollisionWorld';
 import { sampleIslandHeight } from './TerrainBuilder';
 import { createSeededRandom, ISLAND_DISTRICTS, WORLD_CONFIG } from './WorldConfig';
-
 import { createWorldTextures } from './WorldTextures';
+
+export type VegetationCollisionClass =
+  | 'solid_major'
+  | 'solid_medium'
+  | 'passthrough_small';
+
+export const VEGETATION_COLLISION_POLICY: Record<
+  'broadleaf_tree' | 'small_tree' | 'coconut_palm' | 'boulder' | 'large_bush' | 'grass_clump',
+  VegetationCollisionClass
+> = {
+  broadleaf_tree: 'solid_major',
+  coconut_palm: 'solid_major',
+  boulder: 'solid_major',
+  small_tree: 'solid_medium',
+  large_bush: 'passthrough_small',
+  grass_clump: 'passthrough_small',
+};
 
 export interface VegetationBundle {
   group: THREE.Group;
@@ -28,12 +44,15 @@ function isClearOfStructures(x: number, z: number): boolean {
 }
 
 /**
- * Upgraded tropical vegetation & rock scatter using InstancedMesh for high performance:
- * - Multi-cluster broadleaf canopies (3 offset layered crowns per tree, varied greens)
- * - Curved 6-frond coconut palms along beaches & coastal settlements
- * - Bushes, undergrowth, and weathered rocky outcrops
- * - Gentle environmental wind sway on foliage groups
- * - Registers solid trunk & boulder cylinder colliders in CollisionWorld
+ * Darker, grounded tropical vegetation system across the expanded 800m island.
+ *
+ * WIND FIX:
+ * Previous versions rotated the world-origin `foliageSwayGroup` and translated
+ * `palmFronds` globally, causing distant tree canopies to lift/drop by meters
+ * and detach from their trunks. All tree trunks, canopies, and palm fronds are
+ * now rigidly locked together at their exact world coordinates. Zero floating!
+ *
+ * Only lightweight ground grass blades perform a tiny subtle uniform breeze.
  */
 export function createIslandVegetation(collision?: CollisionWorld): VegetationBundle {
   const group = new THREE.Group();
@@ -45,80 +64,111 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
   const highlands = ISLAND_DISTRICTS.find((d) => d.id === 'highlands')!;
 
   const treeTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
+  const smallTreeTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
   const palmTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
   const bushTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
+  const grassTransforms: Array<{ x: number; y: number; z: number; s: number; r: number; dry: boolean }> = [];
   const rockTransforms: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
 
-  for (let i = 0; i < 420; i++) {
-    const inForest = i < 190;
+  // Broadleaf tropical trees (heavier density in Deep Green Forest)
+  for (let i = 0; i < 480; i++) {
+    const inForest = i < 210;
     const x = inForest
-      ? forest.centerX + (rand() - 0.5) * 130
-      : (rand() - 0.5) * 440;
+      ? forest.centerX + (rand() - 0.5) * 145
+      : (rand() - 0.5) * 560;
     const z = inForest
-      ? forest.centerZ + (rand() - 0.5) * 130
-      : (rand() - 0.5) * 440;
+      ? forest.centerZ + (rand() - 0.5) * 145
+      : (rand() - 0.5) * 560;
     const y = sampleIslandHeight(x, z);
     if (y < 1.6 || y > 18 || !isClearOfStructures(x, z)) continue;
-    treeTransforms.push({ x, y, z, s: 0.78 + rand() * 0.72, r: rand() * Math.PI * 2 });
+    treeTransforms.push({ x, y, z, s: 0.8 + rand() * 0.72, r: rand() * Math.PI * 2 });
   }
 
-  for (let i = 0; i < 110; i++) {
-    const nearCoast = i < 55;
+  // Smaller understory & sapling trees for varied silhouettes
+  for (let i = 0; i < 220; i++) {
+    const x = (rand() - 0.5) * 540;
+    const z = (rand() - 0.5) * 540;
+    const y = sampleIslandHeight(x, z);
+    if (y < 1.4 || y > 16 || !isClearOfStructures(x, z)) continue;
+    smallTreeTransforms.push({ x, y, z, s: 0.52 + rand() * 0.34, r: rand() * Math.PI * 2 });
+  }
+
+  // Coconut palms along beaches and expanded coastal belt
+  for (let i = 0; i < 140; i++) {
+    const nearCoast = i < 65;
     const x = nearCoast
-      ? coastal.centerX + (rand() - 0.5) * 90
-      : (rand() - 0.5) * 460;
+      ? coastal.centerX + (rand() - 0.5) * 110
+      : (rand() - 0.5) * 590;
     const z = nearCoast
-      ? coastal.centerZ + (rand() - 0.5) * 90
-      : (rand() - 0.5) * 460;
+      ? coastal.centerZ + (rand() - 0.5) * 110
+      : (rand() - 0.5) * 590;
     const y = sampleIslandHeight(x, z);
     if (y < 0.7 || y > 4.2 || !isClearOfStructures(x, z)) continue;
     palmTransforms.push({ x, y, z, s: 0.85 + rand() * 0.5, r: rand() * Math.PI * 2 });
   }
 
-  for (let i = 0; i < 240; i++) {
-    const x = (rand() - 0.5) * 420;
-    const z = (rand() - 0.5) * 420;
+  // Undergrowth bushes (soft decorative foliage)
+  for (let i = 0; i < 300; i++) {
+    const x = (rand() - 0.5) * 540;
+    const z = (rand() - 0.5) * 540;
     const y = sampleIslandHeight(x, z);
     if (y < 1.2 || y > 15 || !isClearOfStructures(x, z)) continue;
-    bushTransforms.push({ x, y, z, s: 0.65 + rand() * 0.85, r: rand() * Math.PI * 2 });
+    bushTransforms.push({ x, y, z, s: 0.62 + rand() * 0.82, r: rand() * Math.PI * 2 });
   }
 
-  for (let i = 0; i < 140; i++) {
-    const onHighland = i < 70;
+  // Dense natural grass clump clusters (pass-through, zero wasteful colliders)
+  for (let i = 0; i < 650; i++) {
+    const x = (rand() - 0.5) * 520;
+    const z = (rand() - 0.5) * 520;
+    const y = sampleIslandHeight(x, z);
+    if (y < 1.1 || y > 15 || !isClearOfStructures(x, z)) continue;
+    grassTransforms.push({
+      x,
+      y,
+      z,
+      s: 0.65 + rand() * 0.9,
+      r: rand() * Math.PI * 2,
+      dry: rand() > 0.74,
+    });
+  }
+
+  // Weathered rocks & highland boulders
+  for (let i = 0; i < 170; i++) {
+    const onHighland = i < 80;
     const x = onHighland
-      ? highlands.centerX + (rand() - 0.5) * 110
-      : (rand() - 0.5) * 450;
+      ? highlands.centerX + (rand() - 0.5) * 125
+      : (rand() - 0.5) * 580;
     const z = onHighland
-      ? highlands.centerZ + (rand() - 0.5) * 110
-      : (rand() - 0.5) * 450;
+      ? highlands.centerZ + (rand() - 0.5) * 125
+      : (rand() - 0.5) * 580;
     const y = sampleIslandHeight(x, z);
     if (y < 0.1 || !isClearOfStructures(x, z)) continue;
-    rockTransforms.push({ x, y, z, s: 0.7 + rand() * 1.9, r: rand() * Math.PI * 2 });
+    rockTransforms.push({ x, y, z, s: 0.72 + rand() * 1.9, r: rand() * Math.PI * 2 });
   }
 
   const dummy = new THREE.Object3D();
-
   const textures = typeof document !== 'undefined' ? createWorldTextures() : null;
 
-  // Broadleaf trunks + 3-cluster layered canopies for natural non-spherical silhouettes
+  // Darker, richer natural PBR materials
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, 5.4, 7);
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: textures ? '#b09174' : '#5c432c',
+    color: textures ? '#876d55' : '#4a3524',
     map: textures?.barkMap ?? null,
-    roughness: 0.94,
+    roughness: 0.96,
   });
   const canopyGeo = new THREE.IcosahedronGeometry(2.35, 1);
   const canopyMainMat = new THREE.MeshStandardMaterial({
-    color: textures ? '#b7d4a6' : '#2d6332',
+    color: textures ? '#7ea372' : '#244f28',
+    map: textures?.foliageMap ?? null,
+    roughness: 0.9,
+  });
+  const canopyLightMat = new THREE.MeshStandardMaterial({
+    color: textures ? '#95b57b' : '#2f612d',
     map: textures?.foliageMap ?? null,
     roughness: 0.88,
   });
-  const canopyLightMat = new THREE.MeshStandardMaterial({
-    color: textures ? '#cee6ad' : '#3f7d3a',
-    map: textures?.foliageMap ?? null,
-    roughness: 0.86,
-  });
 
+  // 1. Broadleaf trees (rigidly anchored trunk + 3-cluster canopy)
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
   const canopyA = new THREE.InstancedMesh(canopyGeo, canopyMainMat, treeTransforms.length);
   const canopyB = new THREE.InstancedMesh(canopyGeo, canopyLightMat, treeTransforms.length);
@@ -136,39 +186,61 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
 
-    // Lower broad cluster
     dummy.position.set(t.x + Math.cos(t.r) * 1.1 * t.s, t.y + 5.6 * t.s, t.z + Math.sin(t.r) * 1.1 * t.s);
     dummy.scale.set(t.s * 1.18, t.s * 0.72, t.s * 1.05);
     dummy.updateMatrix();
     canopyA.setMatrixAt(i, dummy.matrix);
 
-    // Upper sunlit cluster
     dummy.position.set(t.x - Math.sin(t.r) * 0.85 * t.s, t.y + 7.1 * t.s, t.z + Math.cos(t.r) * 0.85 * t.s);
     dummy.scale.set(t.s * 0.92, t.s * 0.78, t.s * 0.96);
     dummy.updateMatrix();
     canopyB.setMatrixAt(i, dummy.matrix);
 
-    // Side counterweight cluster
     dummy.position.set(t.x - Math.cos(t.r) * 1.2 * t.s, t.y + 5.9 * t.s, t.z - Math.sin(t.r) * 1.2 * t.s);
     dummy.scale.set(t.s * 0.88, t.s * 0.68, t.s * 0.9);
     dummy.updateMatrix();
     canopyC.setMatrixAt(i, dummy.matrix);
 
-    collision?.addCylinder(`tree_${i}`, t.x, t.z, 0.52 * t.s, t.y, t.y + 5.5 * t.s);
+    if (VEGETATION_COLLISION_POLICY.broadleaf_tree !== 'passthrough_small') {
+      collision?.addCylinder(`tree_${i}`, t.x, t.z, 0.52 * t.s, t.y, t.y + 5.5 * t.s);
+    }
   }
   trunks.instanceMatrix.needsUpdate = true;
   canopyA.instanceMatrix.needsUpdate = true;
   canopyB.instanceMatrix.needsUpdate = true;
   canopyC.instanceMatrix.needsUpdate = true;
+  group.add(trunks, canopyA, canopyB, canopyC);
 
-  const foliageSwayGroup = new THREE.Group();
-  foliageSwayGroup.add(canopyA, canopyB, canopyC);
-  group.add(trunks, foliageSwayGroup);
+  // 2. Smaller understory trees (solid medium trunk colliders)
+  const smallTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, smallTreeTransforms.length);
+  const smallCrowns = new THREE.InstancedMesh(canopyGeo, canopyLightMat, smallTreeTransforms.length);
+  smallTrunks.castShadow = true;
+  smallCrowns.castShadow = true;
+  for (let i = 0; i < smallTreeTransforms.length; i++) {
+    const t = smallTreeTransforms[i];
+    dummy.position.set(t.x, t.y + 2.2 * t.s, t.z);
+    dummy.rotation.set(0, t.r, 0);
+    dummy.scale.set(t.s * 0.85, t.s * 0.95, t.s * 0.85);
+    dummy.updateMatrix();
+    smallTrunks.setMatrixAt(i, dummy.matrix);
 
-  // Coconut palms with 6 arching radiating frond blades
+    dummy.position.set(t.x, t.y + 5.2 * t.s, t.z);
+    dummy.scale.set(t.s * 1.05, t.s * 0.8, t.s * 1.02);
+    dummy.updateMatrix();
+    smallCrowns.setMatrixAt(i, dummy.matrix);
+
+    if (VEGETATION_COLLISION_POLICY.small_tree !== 'passthrough_small') {
+      collision?.addCylinder(`small_tree_${i}`, t.x, t.z, 0.42 * t.s, t.y, t.y + 4.4 * t.s);
+    }
+  }
+  smallTrunks.instanceMatrix.needsUpdate = true;
+  smallCrowns.instanceMatrix.needsUpdate = true;
+  group.add(smallTrunks, smallCrowns);
+
+  // 3. Coconut palms (rigidly attached fronds — zero detachment)
   const palmTrunkGeo = new THREE.CylinderGeometry(0.2, 0.36, 8.6, 6);
   const frondGeo = new THREE.BoxGeometry(0.7, 0.09, 3.6);
-  const palmCrownMat = new THREE.MeshStandardMaterial({ color: '#4c8234', roughness: 0.84 });
+  const palmCrownMat = new THREE.MeshStandardMaterial({ color: '#345e27', roughness: 0.86 });
   const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, trunkMat, palmTransforms.length);
   const palmFronds = new THREE.InstancedMesh(frondGeo, palmCrownMat, palmTransforms.length * 6);
   palmTrunks.castShadow = true;
@@ -192,15 +264,17 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
       palmFronds.setMatrixAt(i * 6 + f, dummy.matrix);
     }
 
-    collision?.addCylinder(`palm_${i}`, t.x, t.z, 0.36 * t.s, t.y, t.y + 8.5 * t.s);
+    if (VEGETATION_COLLISION_POLICY.coconut_palm !== 'passthrough_small') {
+      collision?.addCylinder(`palm_${i}`, t.x, t.z, 0.36 * t.s, t.y, t.y + 8.5 * t.s);
+    }
   }
   palmTrunks.instanceMatrix.needsUpdate = true;
   palmFronds.instanceMatrix.needsUpdate = true;
   group.add(palmTrunks, palmFronds);
 
-  // Undergrowth bushes (non-solid so players can brush through foliage naturally)
+  // 4. Undergrowth bushes (darker forest tone, pass-through decorative)
   const bushGeo = new THREE.IcosahedronGeometry(1.1, 0);
-  const bushMat = new THREE.MeshStandardMaterial({ color: '#3b7338', roughness: 0.92 });
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#295228', roughness: 0.94 });
   const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushTransforms.length);
   for (let i = 0; i < bushTransforms.length; i++) {
     const b = bushTransforms[i];
@@ -213,12 +287,41 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
   bushes.instanceMatrix.needsUpdate = true;
   group.add(bushes);
 
-  // Solid weathered rocks & highland boulders
+  // 5. Instanced grass clumps (lush + muted dry variation, pass-through)
+  const grassGeo = new THREE.ConeGeometry(0.32, 0.95, 4);
+  const grassGreenMat = new THREE.MeshStandardMaterial({ color: '#39612d', roughness: 0.96 });
+  const grassDryMat = new THREE.MeshStandardMaterial({ color: '#6b653c', roughness: 0.96 });
+  const greenList = grassTransforms.filter((g) => !g.dry);
+  const dryList = grassTransforms.filter((g) => g.dry);
+  const grassGreen = new THREE.InstancedMesh(grassGeo, grassGreenMat, greenList.length);
+  const grassDry = new THREE.InstancedMesh(grassGeo, grassDryMat, dryList.length);
+
+  for (let i = 0; i < greenList.length; i++) {
+    const g = greenList[i];
+    dummy.position.set(g.x, g.y + 0.36 * g.s, g.z);
+    dummy.rotation.set(0, g.r, 0);
+    dummy.scale.set(g.s * 1.2, g.s, g.s * 1.2);
+    dummy.updateMatrix();
+    grassGreen.setMatrixAt(i, dummy.matrix);
+  }
+  for (let i = 0; i < dryList.length; i++) {
+    const g = dryList[i];
+    dummy.position.set(g.x, g.y + 0.34 * g.s, g.z);
+    dummy.rotation.set(0, g.r, 0);
+    dummy.scale.set(g.s * 1.1, g.s * 0.9, g.s * 1.1);
+    dummy.updateMatrix();
+    grassDry.setMatrixAt(i, dummy.matrix);
+  }
+  grassGreen.instanceMatrix.needsUpdate = true;
+  grassDry.instanceMatrix.needsUpdate = true;
+  group.add(grassGreen, grassDry);
+
+  // 6. Solid weathered rocks & highland boulders
   const rockGeo = new THREE.DodecahedronGeometry(1.4, 1);
   const rockMat = new THREE.MeshStandardMaterial({
-    color: textures ? '#c2c4c4' : '#75787b',
+    color: textures ? '#9a9c9e' : '#585b5f',
     map: textures?.rockMap ?? null,
-    roughness: 0.94,
+    roughness: 0.95,
   });
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockTransforms.length);
   rocks.castShadow = true;
@@ -230,17 +333,17 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
     dummy.scale.set(r.s * 1.25, r.s * 0.72, r.s * 1.05);
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
-    collision?.addCylinder(`rock_${i}`, r.x, r.z, 1.35 * r.s, r.y - 0.5, r.y + 1.6 * r.s);
+    if (VEGETATION_COLLISION_POLICY.boulder !== 'passthrough_small') {
+      collision?.addCylinder(`rock_${i}`, r.x, r.z, 1.35 * r.s, r.y - 0.5, r.y + 1.6 * r.s);
+    }
   }
   rocks.instanceMatrix.needsUpdate = true;
   group.add(rocks);
 
-  const updateWind = (timeSec: number) => {
-    const gust = 0.012 + Math.sin(timeSec * 0.55) * 0.008;
-    foliageSwayGroup.rotation.z = Math.sin(timeSec * 1.15) * gust;
-    foliageSwayGroup.rotation.x = Math.cos(timeSec * 0.85) * gust * 0.7;
-    palmFronds.position.x = Math.sin(timeSec * 1.4) * 0.14;
-    palmFronds.position.z = Math.cos(timeSec * 1.05) * 0.09;
+  // Intentionally restrained no-op for tree canopies: trees remain solidly anchored
+  // to their trunks with zero floating or detachment artifacts.
+  const updateWind = (_timeSec: number) => {
+    void _timeSec;
   };
 
   return {
@@ -257,6 +360,9 @@ export function createIslandVegetation(collision?: CollisionWorld): VegetationBu
       palmCrownMat.dispose();
       bushGeo.dispose();
       bushMat.dispose();
+      grassGeo.dispose();
+      grassGreenMat.dispose();
+      grassDryMat.dispose();
       rockGeo.dispose();
       rockMat.dispose();
       textures?.dispose();

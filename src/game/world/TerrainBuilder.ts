@@ -26,15 +26,15 @@ export function sampleIslandHeight(x: number, z: number): number {
   const angle = Math.atan2(z, x);
   const dist = Math.hypot(x, z);
 
-  // Irregular natural coastline with bays and peninsulas (non-circular)
+  // Irregular natural coastline with bays and peninsulas (~25% expanded island)
   const coastRadius =
-    238 +
-    22 * Math.sin(angle * 2.0 + 0.4) +
-    15 * Math.cos(angle * 3.0 - 0.8) +
-    10 * Math.sin(angle * 5.0 + 1.1) +
-    7 * Math.cos(angle * 7.0 - 0.3);
+    298 +
+    28 * Math.sin(angle * 2.0 + 0.4) +
+    19 * Math.cos(angle * 3.0 - 0.8) +
+    13 * Math.sin(angle * 5.0 + 1.1) +
+    9 * Math.cos(angle * 7.0 - 0.3);
 
-  const edgeMask = 1 - smoothstep(coastRadius - 56, coastRadius + 18, dist);
+  const edgeMask = 1 - smoothstep(coastRadius - 68, coastRadius + 22, dist);
   if (edgeMask <= 0.0005) {
     return -7.5;
   }
@@ -110,14 +110,14 @@ export function createTerrainAndOcean(): TerrainBundle {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
 
-  const cDeepSand = new THREE.Color('#c2a56d');
-  const cBeach = new THREE.Color('#dbc38e');
-  const cGrassLow = new THREE.Color('#4d7c3f');
-  const cGrassMid = new THREE.Color('#3e6a35');
-  const cEarth = new THREE.Color('#8e6e48');
-  const cRock = new THREE.Color('#6f7276');
-  const cScorched = new THREE.Color('#2d2729');
-  const cCampus = new THREE.Color('#5b8447');
+  const cDeepSand = new THREE.Color('#9c8357');
+  const cBeach = new THREE.Color('#bda476');
+  const cGrassLow = new THREE.Color('#355c2e');
+  const cGrassMid = new THREE.Color('#274725');
+  const cEarth = new THREE.Color('#6b5034');
+  const cRock = new THREE.Color('#51555a');
+  const cScorched = new THREE.Color('#1f1b1d');
+  const cCampus = new THREE.Color('#3f6336');
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -171,16 +171,16 @@ export function createTerrainAndOcean(): TerrainBundle {
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Tropical blue-green surrounding ocean with gentle animated wave surface
-  const oceanGeo = new THREE.PlaneGeometry(WORLD_CONFIG.oceanSize, WORLD_CONFIG.oceanSize, 28, 28);
+  // Deeper tropical ocean with coherent directional multi-wave swells
+  const oceanGeo = new THREE.PlaneGeometry(WORLD_CONFIG.oceanSize, WORLD_CONFIG.oceanSize, 36, 36);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanBaseY = new Float32Array((oceanGeo.attributes.position as THREE.BufferAttribute).count);
   const oceanMat = new THREE.MeshStandardMaterial({
-    color: '#196f8c',
-    roughness: 0.22,
-    metalness: 0.18,
+    color: '#114e68',
+    roughness: 0.2,
+    metalness: 0.24,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.9,
   });
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.name = 'island_ocean';
@@ -188,13 +188,13 @@ export function createTerrainAndOcean(): TerrainBundle {
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
 
-  // Subtle shoreline foam ring around the island perimeter
-  const foamGeo = new THREE.RingGeometry(212, 248, 64);
+  // Subtle shoreline foam ring around the expanded island perimeter
+  const foamGeo = new THREE.RingGeometry(264, 310, 72);
   foamGeo.rotateX(-Math.PI / 2);
   const foamMat = new THREE.MeshBasicMaterial({
-    color: '#d8f1f7',
+    color: '#cdeaf2',
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
     depthWrite: false,
   });
   const foamRing = new THREE.Mesh(foamGeo, foamMat);
@@ -205,11 +205,11 @@ export function createTerrainAndOcean(): TerrainBundle {
   const lakeGeo = new THREE.CircleGeometry(24, 32);
   lakeGeo.rotateX(-Math.PI / 2);
   const lakeMat = new THREE.MeshStandardMaterial({
-    color: '#227c93',
+    color: '#185e72',
     roughness: 0.18,
-    metalness: 0.2,
+    metalness: 0.24,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
   });
   const lakeMesh = new THREE.Mesh(lakeGeo, lakeMat);
   lakeMesh.position.set(WILDERNESS.centerX, 0.35, WILDERNESS.centerZ);
@@ -217,17 +217,24 @@ export function createTerrainAndOcean(): TerrainBundle {
   group.add(lakeMesh);
 
   const oceanPos = oceanGeo.attributes.position as THREE.BufferAttribute;
+  let lastNormalUpdate = -1;
   const update = (timeSec: number) => {
     for (let i = 0; i < oceanPos.count; i++) {
       const ox = oceanPos.getX(i);
       const oz = oceanPos.getZ(i);
-      const wave =
-        Math.sin(ox * 0.025 + timeSec * 1.1) * 0.22 +
-        Math.cos(oz * 0.022 + timeSec * 0.85) * 0.18;
-      oceanPos.setY(i, oceanBaseY[i] + wave);
+      // 3 coherent directional wave trains travelling smoothly across the island
+      const w1 = Math.sin(ox * 0.018 + oz * 0.008 + timeSec * 0.95) * 0.28;
+      const w2 = Math.sin(ox * 0.009 - oz * 0.021 + timeSec * 0.72) * 0.18;
+      const w3 = Math.cos((ox + oz) * 0.032 - timeSec * 1.15) * 0.08;
+      oceanPos.setY(i, oceanBaseY[i] + w1 + w2 + w3);
     }
     oceanPos.needsUpdate = true;
-    foamMat.opacity = 0.14 + Math.sin(timeSec * 0.9) * 0.05;
+    // Refresh specular wave normals smoothly at ~12 Hz without overloading the GPU
+    if (timeSec - lastNormalUpdate > 0.08) {
+      lastNormalUpdate = timeSec;
+      oceanGeo.computeVertexNormals();
+    }
+    foamMat.opacity = 0.11 + Math.sin(timeSec * 0.85) * 0.04;
   };
 
   return {

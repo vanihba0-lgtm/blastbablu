@@ -4,10 +4,10 @@
  */
 
 export const WORLD_CONFIG = {
-  worldHalfSize: 320,
-  playableHalfSize: 270,
-  terrainSegments: 120,
-  oceanSize: 1600,
+  worldHalfSize: 400,
+  playableHalfSize: 336,
+  terrainSegments: 144,
+  oceanSize: 2000,
   seaLevel: 0,
   seed: 26012026,
 } as const;

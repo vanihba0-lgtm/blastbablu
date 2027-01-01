@@ -42,11 +42,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.85s var(--bb-ease);
+  clip-path: circle(150% at 50% 50%);
+  transition: opacity 0.92s var(--bb-ease), clip-path 1.02s var(--bb-ease);
 }
 
 .bb-intro.dock .bb-intro-bg {
   opacity: 0;
+  clip-path: circle(0% at 24% 48%);
+}
+
+.bb-intro.dock .bb-intro-letter.accent-word {
+  color: var(--bb-accent-cyan);
+  text-shadow: 0 0 22px rgba(86, 217, 255, 0.45);
+  transition: color 0.72s var(--bb-ease), text-shadow 0.72s var(--bb-ease);
 }
 
 .bb-intro.dock {
